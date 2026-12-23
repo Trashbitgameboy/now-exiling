@@ -4,7 +4,9 @@ namespace NowExiling;
 
 public class Settings
 {
-    public string DiscordAppId { get; set; } = "";
+    // Öffentliche ID der Discord-Anwendung, kein Geheimnis.
+    public const string DiscordAppId = "1585255498872135722";
+
     public string AccountName { get; set; } = "";
     public CharacterTracker Poe1 { get; set; } = new();
     public CharacterTracker Poe2 { get; set; } = new();

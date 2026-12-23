@@ -23,7 +23,7 @@ public class TrayApp : ApplicationContext
 
         _timer.Tick += (_, _) => Update();
         _timer.Start();
-        if (_settings.AccountName.Length == 0 || _settings.DiscordAppId.Length == 0) OpenSettings();
+        if (_settings.AccountName.Length == 0) OpenSettings();
     }
 
     private void Update()
@@ -44,7 +44,7 @@ public class TrayApp : ApplicationContext
         catch (IOException) { _tail = null; }
         catch (UnauthorizedAccessException) { _tail = null; }
 
-        _presence.Show(_settings.DiscordAppId,
+        _presence.Show(Settings.DiscordAppId,
             Presence.Describe(game.IsPoe2, _settings.AccountName, tracker.CurrentCharacter));
     }
 
