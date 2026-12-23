@@ -5,6 +5,10 @@ namespace NowExiling;
 public class SettingsForm : Form
 {
     private readonly TextBox _account = Input();
+    private readonly CheckBox _exitWithDiscord = new()
+    {
+        Text = "Beenden, wenn Discord geschlossen wird", AutoSize = true, Margin = new Padding(0, 14, 0, 0),
+    };
 
     public SettingsForm(Settings settings)
     {
@@ -23,6 +27,7 @@ public class SettingsForm : Form
         DoubleBuffered = true;
 
         _account.Text = settings.AccountName;
+        _exitWithDiscord.Checked = settings.ExitWithDiscord;
 
         var ok = new Button
         {
@@ -46,6 +51,7 @@ public class SettingsForm : Form
         });
         layout.Controls.Add(Caption("PoE-Accountname (z. B. Name#1234)"));
         layout.Controls.Add(_account);
+        layout.Controls.Add(_exitWithDiscord);
         layout.Controls.Add(ok);
         layout.Paint += (_, e) => Theme.DrawFrame(e.Graphics, layout.ClientRectangle);
         Controls.Add(layout);
@@ -54,6 +60,7 @@ public class SettingsForm : Form
         {
             if (DialogResult != DialogResult.OK) return;
             settings.AccountName = _account.Text.Trim();
+            settings.ExitWithDiscord = _exitWithDiscord.Checked;
             settings.Save();
         };
     }

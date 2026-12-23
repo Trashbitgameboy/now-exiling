@@ -4,6 +4,7 @@ public class TrayApp : ApplicationContext
 {
     private readonly Settings _settings = Settings.Load();
     private readonly Presence _presence = new();
+    private DiscordWatcher _discord = new();
     private readonly NotifyIcon _icon;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 3000 };
     private LogTail? _tail;
@@ -28,6 +29,11 @@ public class TrayApp : ApplicationContext
 
     private void Update()
     {
+        // Beim Abschalten vergessen, damit späteres Einschalten nicht sofort beendet.
+        if (!_settings.ExitWithDiscord) _discord = new();
+        // Nicht beenden, solange der Einstellungsdialog offen ist.
+        else if (_discord.IsClosed(DiscordWatcher.IsRunning(), DateTime.UtcNow) && !_settingsOpen) { Exit(); return; }
+
         var game = GameDetector.Find();
         if (game is null) { _presence.Clear(); return; }
 

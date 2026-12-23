@@ -39,6 +39,18 @@ public class Tests
     }
 
     [Fact]
+    public void Discord_counts_as_closed_only_after_it_ran_and_stayed_away()
+    {
+        var w = new DiscordWatcher();
+        var start = new DateTime(2026, 1, 1);
+        Assert.False(w.IsClosed(false, start));
+        Assert.False(w.IsClosed(false, start + DiscordWatcher.Grace));
+        Assert.False(w.IsClosed(true, start));
+        Assert.False(w.IsClosed(false, start + DiscordWatcher.Grace / 2));
+        Assert.True(w.IsClosed(false, start + DiscordWatcher.Grace));
+    }
+
+    [Fact]
     public void Tail_returns_only_complete_new_lines()
     {
         var path = Path.GetTempFileName();

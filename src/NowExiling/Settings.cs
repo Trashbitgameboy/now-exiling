@@ -8,6 +8,7 @@ public class Settings
     public const string DiscordAppId = "1585255498872135722";
 
     public string AccountName { get; set; } = "";
+    public bool ExitWithDiscord { get; set; } = true;
     public CharacterTracker Poe1 { get; set; } = new();
     public CharacterTracker Poe2 { get; set; } = new();
 

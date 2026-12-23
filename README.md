@@ -14,6 +14,9 @@ sind im Developer Portal unter den Namen `poe1` und `poe2` hochzuladen.
 
 ## So funktioniert es
 
+Wird Discord geschlossen, beendet sich das Programm nach etwa 30 Sekunden selbst. Wurde es vor Discord
+gestartet, wartet es, bis Discord läuft. Abschalten lässt sich das in den Einstellungen.
+
 Das Programm liest `logs\Client.txt` des laufenden Spiels. Ausgewertet werden nur Level-ups und
 Todesmeldungen. An Discord gehen ausschließlich Accountname, Charaktername, Klasse und Level.
 
