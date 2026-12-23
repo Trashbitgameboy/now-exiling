@@ -17,7 +17,7 @@ public class TrayApp : ApplicationContext
             Icon = Theme.AppIcon(SystemInformation.SmallIconSize),
             Text = "now-exiling",
             Visible = true,
-            ContextMenuStrip = new ContextMenuStrip { Renderer = new ThemeMenuRenderer(), Font = Theme.Serif(10) },
+            ContextMenuStrip = new ContextMenuStrip { Renderer = new ThemeMenuRenderer(), Font = Theme.Ui(10) },
         };
         _icon.ContextMenuStrip.Opening += (_, e) => { BuildMenu(); e.Cancel = false; };
         BuildMenu();
@@ -85,11 +85,39 @@ public class TrayApp : ApplicationContext
                 _settings.Save();
             }) { Checked = c.Mine });
         }
-        playing.Enabled = mine.Enabled = tracker.Characters.Count > 0;
-        menu.DropDownItems.AddRange(new ToolStripItem[] { playing, mine });
-        foreach (var sub in new[] { menu, playing, mine })
+        var link = new ToolStripMenuItem("poe.ninja-Link einfügen");
+        var unlink = new ToolStripMenuItem("poe.ninja-Link entfernen");
+        foreach (var c in tracker.Characters.OrderByDescending(c => c.Mine).Take(25))
+        {
+            link.DropDownItems.Add(new ToolStripMenuItem(c.Name, null, (_, _) => PasteLink(c))
+                { Checked = c.ProfileUrl is not null });
+            if (c.ProfileUrl is null) continue;
+            unlink.DropDownItems.Add(new ToolStripMenuItem(c.Name, null, (_, _) =>
+            {
+                c.ProfileUrl = null;
+                _settings.Save();
+            }));
+        }
+        playing.Enabled = mine.Enabled = link.Enabled = tracker.Characters.Count > 0;
+        unlink.Enabled = unlink.DropDownItems.Count > 0;
+        menu.DropDownItems.AddRange(new ToolStripItem[] { playing, mine, link, unlink });
+        foreach (var sub in new[] { menu, playing, mine, link, unlink })
             sub.DropDown.Renderer = _icon.ContextMenuStrip!.Renderer;
         items.Add(menu);
+    }
+
+    private void PasteLink(Character c)
+    {
+        var url = PoeNinja.ParseLink(Clipboard.GetText());
+        if (url is null)
+        {
+            _icon.ShowBalloonTip(5000, "Kein poe.ninja-Link",
+                "Kopiere zuerst die Adresse deines Charakters auf poe.ninja und wähle den Eintrag erneut.", ToolTipIcon.Warning);
+            return;
+        }
+        c.ProfileUrl = url;
+        _settings.Save();
+        _icon.ShowBalloonTip(3000, "Link gespeichert", $"{c.Name}: {url}", ToolTipIcon.Info);
     }
 
     private void OpenSettings()

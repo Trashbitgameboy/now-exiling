@@ -6,6 +6,7 @@ public class Character
     public string Class { get; set; } = "";
     public int Level { get; set; }
     public bool Mine { get; set; }
+    public string? ProfileUrl { get; set; }
 }
 
 /// <summary>Zustand je Spiel. Wird in den Einstellungen gespeichert.</summary>

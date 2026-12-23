@@ -4,10 +4,12 @@ namespace NowExiling;
 
 public class SettingsForm : Form
 {
-    private readonly TextBox _account = Input();
-    private readonly CheckBox _exitWithDiscord = new()
+    private const int ContentWidth = 320;
+
+    private readonly InputField _account = new() { Size = new Size(ContentWidth, 36), Margin = Padding.Empty };
+    private readonly ToggleSwitch _exitWithDiscord = new()
     {
-        Text = "Beenden, wenn Discord geschlossen wird", AutoSize = true, Margin = new Padding(0, 14, 0, 0),
+        Text = "Mit Discord beenden", Size = new Size(ContentWidth, 28), Margin = new Padding(0, 20, 0, 0),
     };
 
     public SettingsForm(Settings settings)
@@ -23,54 +25,52 @@ public class SettingsForm : Form
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         BackColor = Theme.Background;
         ForeColor = Theme.Text;
-        Font = Theme.Serif(10);
-        DoubleBuffered = true;
+        Font = Theme.Ui(10);
 
-        _account.Text = settings.AccountName;
+        _account.Box.Text = settings.AccountName;
+        _account.Box.PlaceholderText = "Name#1234";
         _exitWithDiscord.Checked = settings.ExitWithDiscord;
 
-        var ok = new Button
+        var ok = new AccentButton
         {
-            Text = "Speichern", DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat,
-            BackColor = Theme.Panel, ForeColor = Theme.Light, Font = Theme.Serif(11, FontStyle.Bold),
-            Size = new Size(160, 36), Anchor = AnchorStyles.None, Margin = new Padding(0, 16, 0, 0), Cursor = Cursors.Hand,
+            Text = "Speichern", DialogResult = DialogResult.OK, Font = Theme.Ui(10, FontStyle.Bold),
+            Size = new Size(120, 36), Anchor = AnchorStyles.Right, Margin = new Padding(0, 28, 0, 0),
         };
-        ok.FlatAppearance.BorderColor = Theme.Gold;
-        ok.FlatAppearance.MouseOverBackColor = Theme.Hover;
         AcceptButton = ok;
-        Shown += (_, _) => _account.Select(_account.TextLength, 0);
+        Shown += (_, _) =>
+        {
+            _account.Box.Focus();
+            _account.Box.Select(_account.Box.TextLength, 0);
+        };
 
         var layout = new TableLayoutPanel
         {
-            ColumnCount = 1, AutoSize = true, Padding = new Padding(32, 24, 32, 28), BackColor = Color.Transparent,
+            ColumnCount = 1, AutoSize = true, Padding = new Padding(28, 22, 28, 28), BackColor = Theme.Background,
         };
         layout.Controls.Add(new Label
         {
-            Text = "Now Exiling", AutoSize = true, Anchor = AnchorStyles.None,
-            ForeColor = Theme.Light, Font = Theme.Serif(20, FontStyle.Bold),
+            Text = "Now Exiling", AutoSize = true, Margin = Padding.Empty,
+            ForeColor = Theme.Bright, Font = Theme.Ui(18, FontStyle.Bold),
         });
-        layout.Controls.Add(Caption("PoE-Accountname (z. B. Name#1234)"));
+        layout.Controls.Add(new Label
+        {
+            Text = "Discord-Status für Path of Exile", AutoSize = true, Margin = new Padding(2, 0, 0, 0),
+            ForeColor = Theme.Muted,
+        });
+        layout.Controls.Add(new Label { Text = "Accountname", AutoSize = true, Margin = new Padding(0, 24, 0, 6) });
         layout.Controls.Add(_account);
         layout.Controls.Add(_exitWithDiscord);
         layout.Controls.Add(ok);
-        layout.Paint += (_, e) => Theme.DrawFrame(e.Graphics, layout.ClientRectangle);
         Controls.Add(layout);
 
         FormClosed += (_, _) =>
         {
             if (DialogResult != DialogResult.OK) return;
-            settings.AccountName = _account.Text.Trim();
+            settings.AccountName = _account.Box.Text.Trim();
             settings.ExitWithDiscord = _exitWithDiscord.Checked;
             settings.Save();
         };
     }
-
-    private static TextBox Input() => new()
-    {
-        Width = 300, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Panel, ForeColor = Theme.Light,
-    };
-
-    private static Label Caption(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(0, 14, 0, 4) };
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

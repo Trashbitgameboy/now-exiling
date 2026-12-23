@@ -18,7 +18,16 @@ Wird Discord geschlossen, beendet sich das Programm nach etwa 30 Sekunden selbst
 gestartet, wartet es, bis Discord läuft. Abschalten lässt sich das in den Einstellungen.
 
 Das Programm liest `logs\Client.txt` des laufenden Spiels. Ausgewertet werden nur Level-ups und
-Todesmeldungen. An Discord gehen ausschließlich Accountname, Charaktername, Klasse und Level.
+Todesmeldungen. An Discord gehen ausschließlich Accountname, Charaktername, Klasse, Level und ein
+selbst hinterlegter poe.ninja-Link.
+
+### poe.ninja-Link
+
+Adresse des Charakters auf poe.ninja im Browser kopieren, dann im Tray-Menü unter
+*poe.ninja-Link einfügen* den Charakter wählen. Discord zeigt anderen dann den Button
+*Auf poe.ninja ansehen* (im eigenen Profil ist er nicht sichtbar). Außerdem steht *poe.ninja ↗* neben der
+Klasse, und Zeilen und Bild sind anklickbar. Das Programm fragt poe.ninja nicht ab,
+nach einem Ligawechsel muss der Link also neu eingefügt werden.
 
 Grenzen:
 

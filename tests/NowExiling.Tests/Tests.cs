@@ -51,6 +51,33 @@ public class Tests
     }
 
     [Fact]
+    public void Presence_puts_character_first_and_account_on_the_image() => Assert.Equal(
+        new PresenceText("MyMonk · Level 46", "Acolyte of Chayula", "poe2", "Path of Exile 2 · Name#1234"),
+        Presence.Describe(true, "Name#1234", new Character { Name = "MyMonk", Class = "Acolyte of Chayula", Level = 46 }));
+
+    [Fact]
+    public void Presence_without_character_names_the_game() => Assert.Equal(
+        new PresenceText("Path of Exile", "Charakter noch unbekannt", "poe1", "Path of Exile"),
+        Presence.Describe(false, "", null));
+
+    [Theory]
+    [InlineData(" https://poe.ninja/some/character ", "https://poe.ninja/some/character")]
+    [InlineData("http://poe.ninja/some/character", null)]
+    [InlineData("https://poe.ninja.example.com/character", null)]
+    [InlineData("https://poe.ninja/", null)]
+    [InlineData("MyMonk", null)]
+    public void Accepts_only_poe_ninja_links(string text, string? expected) =>
+        Assert.Equal(expected, PoeNinja.ParseLink(text));
+
+    [Fact]
+    public void Presence_carries_the_character_link()
+    {
+        var text = Presence.Describe(true, "", new Character { Name = "MyMonk", Class = "Witch", ProfileUrl = "https://poe.ninja/some/character" });
+        Assert.Equal("Witch · poe.ninja ↗", text.State);
+        Assert.Equal("https://poe.ninja/some/character", text.Link);
+    }
+
+    [Fact]
     public void Tail_returns_only_complete_new_lines()
     {
         var path = Path.GetTempFileName();
