@@ -43,6 +43,8 @@ public sealed class Presence : IDisposable
         {
             Details = text.Details,
             State = text.State,
+            // Die Kurzzeile unter dem Namen zeigt den Charakter statt des Anwendungsnamens.
+            StatusDisplay = StatusDisplayType.Details,
             // Macht beide Zeilen und das Bild anklickbar.
             DetailsUrl = text.Link,
             StateUrl = text.Link,
