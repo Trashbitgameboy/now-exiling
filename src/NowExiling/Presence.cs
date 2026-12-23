@@ -37,6 +37,8 @@ public sealed class Presence : IDisposable
             Details = text.Details,
             State = text.State,
             Timestamps = new Timestamps(_since),
+            // Bilder aus assets/, im Developer Portal unter genau diesen Namen hochgeladen.
+            Assets = new Assets { LargeImageKey = text.Details.StartsWith("Path of Exile 2") ? "poe2" : "poe1" },
         });
     }
 

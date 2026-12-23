@@ -13,10 +13,10 @@ public class TrayApp : ApplicationContext
     {
         _icon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = Theme.AppIcon(SystemInformation.SmallIconSize),
             Text = "now-exiling",
             Visible = true,
-            ContextMenuStrip = new ContextMenuStrip(),
+            ContextMenuStrip = new ContextMenuStrip { Renderer = new ThemeMenuRenderer(), Font = Theme.Serif(10) },
         };
         _icon.ContextMenuStrip.Opening += (_, e) => { BuildMenu(); e.Cancel = false; };
         BuildMenu();
@@ -81,6 +81,8 @@ public class TrayApp : ApplicationContext
         }
         playing.Enabled = mine.Enabled = tracker.Characters.Count > 0;
         menu.DropDownItems.AddRange(new ToolStripItem[] { playing, mine });
+        foreach (var sub in new[] { menu, playing, mine })
+            sub.DropDown.Renderer = _icon.ContextMenuStrip!.Renderer;
         items.Add(menu);
     }
 

@@ -7,6 +7,8 @@ du gerade Path of Exile oder Path of Exile 2 spielst.
 
 1. Im [Discord Developer Portal](https://discord.com/developers/applications) eine Anwendung anlegen
    (der Name erscheint in Discord als Titel der Aktivität) und die **Application ID** kopieren.
+   Unter *Rich Presence → Art Assets* die Bilder `assets/poe1.png` und `assets/poe2.png` mit den Namen
+   `poe1` und `poe2` hochladen.
 2. `NowExiling.exe` starten, Accountname und Application ID eintragen.
 3. In Discord muss unter *Einstellungen → Aktivitätsprivatsphäre* das Teilen der Aktivität erlaubt sein.
 4. Im Tray-Menü unter *Meine Charaktere* die eigenen Charaktere anhaken.
