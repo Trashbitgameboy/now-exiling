@@ -56,6 +56,40 @@ Hochgeladen werden mit F8 aufgenommene Bilder, die höchstens 5 Minuten alt sind
 sofort nach `/bug`, also vor dem Absenden des Beitrags. Jeder mit dem Link kann sie sehen, auch sichtbaren Chat.
 Die Links zum Löschen stehen in `%APPDATA%\now-exiling\uploads.txt`.
 
+### Expeditions-Route
+
+Im Spiel die Karte einblenden, sodass Zünder und Symbole zu sehen sind, und `Strg+F9` drücken. Das Programm
+nimmt das Spielfenster einmal auf und öffnet das Bild in einem eigenen Fenster:
+
+1. Den Zünder anklicken.
+2. Je ein Runenmonster, eine Truhe und ein Relikt anklicken (Tasten 1 bis 6 wechseln die Art). Gleich
+   aussehende Symbole werden mitmarkiert und auf späteren Bildern von selbst gefunden.
+3. Die Zahl der Ladungen eintragen, die das Spiel anzeigt.
+
+Die Route erscheint sofort und nutzt höchstens so viele Ladungen wie eingetragen. Die Zahlen geben die
+Reihenfolge an. Relikte kommen früh, weil sie nur auf später Gesprengtes wirken. Unerwünschte Relikte als *Meiden* markieren. Rechtsklick entfernt eine Markierung,
+Umschalt+Klick markiert nur eine Stelle.
+
+*Im Spiel anzeigen* blendet die Route über dem Spiel ein. Klicks gehen durch das Overlay hindurch.
+
+| Taste | Wirkung |
+| --- | --- |
+| `Strg+F9` | Neue Aufnahme: rückt das Overlay auf die gewanderte Karte und hakt gelegte Ladungen ab. Liegt eine anders als geplant, wird der Rest neu berechnet. |
+| `Strg+F10` | Nächste Ladung von Hand abhaken, ohne Aufnahme |
+| `Strg+F11` | Overlay beenden |
+
+Damit gelegte Ladungen erkannt werden, einmal mit `Strg+F9` ein Bild aufnehmen, auf dem eine liegt, und sie als
+*Gelegte Ladung* anklicken. Zwischen zwei Tastendrücken bewegt sich das Overlay nicht mit der Karte.
+
+*Reichweite* und *Sprengradius* sind geschätzt und müssen einmal je Spiel an die Kreise im Spiel angeglichen
+werden, nach Boni auf Atlas oder Karte erneut. Wände und Hindernisse kennt die Route nicht. Gelegt werden die
+Ladungen von Hand.
+
+Das Bild bleibt auf dem Rechner und wird nicht gespeichert, nur die angeklickten Symbole. Die
+[Regeln von Grinding Gear Games](https://www.pathofexile.com/developer/docs) erlauben, den Bildschirm einmal
+je Tastendruck zu lesen. Deshalb verfolgt das Overlay die Karte nicht laufend. Das Spiel muss im Fenstermodus oder
+Fenster-Vollbild laufen. Abschalten lässt sich das Kürzel im Tray-Menü.
+
 Grenzen:
 
 - Level-ups und Tode werden nur mit englischer Spielsprache erkannt.
