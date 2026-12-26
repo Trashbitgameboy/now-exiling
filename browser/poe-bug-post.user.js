@@ -1,9 +1,11 @@
 // ==UserScript==
 // @name         PoE Bug Post Vorlage
 // @namespace    now-exiling
-// @version      1.0
+// @version      1.1
 // @description  Trägt Bug-ID, Screenshots und Systeminfos in einen neuen PoE-Forumbeitrag ein. Sendet nichts ab.
 // @match        https://*.pathofexile.com/*
+// @match        https://pathofexile2.com/*
+// @match        https://*.pathofexile2.com/*
 // @grant        none
 // @run-at       document-end
 // ==/UserScript==
@@ -35,7 +37,9 @@
     history.replaceState(null, '', location.pathname + location.search);
   }
 
-  if (!location.pathname.startsWith('/forum/new-thread/')) return;
+  // Das Formular der PoE-2-Website ist nicht bekannt: dort nur den Text zum Kopieren zeigen.
+  const poe2 = location.hostname.endsWith('pathofexile2.com');
+  if (!poe2 && !location.pathname.startsWith('/forum/new-thread/')) return;
 
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { /* ignore */ }
@@ -76,6 +80,13 @@
       'position:fixed;top:10px;left:10px;max-width:360px;z-index:99999;background:#fff;color:#000;padding:10px;cursor:pointer';
     note.onclick = () => note.remove();
     document.body.appendChild(note);
+  }
+
+  if (poe2) {
+    sessionStorage.removeItem(KEY);
+    showFallback();
+    if (saved.failed) showUploadError();
+    return;
   }
 
   let tries = 0;
