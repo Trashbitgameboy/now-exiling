@@ -9,11 +9,16 @@ public class Settings
 
     public string AccountName { get; set; } = "";
     public bool ExitWithDiscord { get; set; } = true;
+    public bool BugReports { get; set; } = true;
+    /// <summary>Eigener Schlüssel von api.imgbb.com. Ohne ihn werden keine Screenshots hochgeladen.</summary>
+    public string ImgBbKey { get; set; } = "";
     public CharacterTracker Poe1 { get; set; } = new();
     public CharacterTracker Poe2 { get; set; } = new();
 
-    private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "now-exiling", "settings.json");
+    public static readonly string Folder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "now-exiling");
+
+    private static readonly string FilePath = Path.Combine(Folder, "settings.json");
 
     public static Settings Load()
     {
@@ -31,7 +36,7 @@ public class Settings
 
     public void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        Directory.CreateDirectory(Folder);
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
 }

@@ -77,6 +77,51 @@ public class Tests
         Assert.Equal("https://poe.ninja/some/character", text.Link);
     }
 
+    [Theory]
+    [InlineData("1841885510", "1841885510")]
+    [InlineData("Bug Report ID: #1841885510\r\n", "1841885510")]
+    [InlineData("3,697,625,389", "3697625389")]
+    [InlineData("3.697.625.389", "3697625389")]
+    [InlineData("bug report reference number : 167 388 645", "167388645")]
+    [InlineData("Item Class: Bows\nRarity: Rare\n12345", null)]
+    [InlineData("~price 5 divine", null)]
+    [InlineData("12345678901", null)]
+    public void Finds_bug_id(string text, string? expected) => Assert.Equal(expected, BugReport.ParseId(text));
+
+    [Fact]
+    public void Forum_url_carries_the_report() => Assert.Equal(
+        "https://www.pathofexile.com/forum/new-thread/2214#bugid=123456&sys=CPU%3A%20A%2BB%0ARAM%3A%2032%20GB"
+        + "&img=https%3A%2F%2Fi.ibb.co%2Fabc%2Fa.png&failed=1",
+        BugReport.ForumUrl(true, "123456", "CPU: A+B\nRAM: 32 GB", ["https://i.ibb.co/abc/a.png"], 1));
+
+    [Fact]
+    public void Reads_upload_response() => Assert.Equal(
+        ("https://i.ibb.co/abc/a.png", "https://ibb.co/x/y"),
+        Screenshots.ParseResponse("""{"data":{"url":"https:\/\/i.ibb.co\/abc\/a.png","delete_url":"https://ibb.co/x/y"},"success":true}"""));
+
+    [Fact]
+    public void Finds_only_recent_images()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var now = DateTime.UtcNow;
+            void Add(string name, double minutesAgo)
+            {
+                var path = Path.Combine(folder.FullName, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "");
+                File.SetLastWriteTimeUtc(path, now.AddMinutes(-minutesAgo));
+            }
+            Add("old.png", 10);
+            Add("config.ini", 1);
+            Add("Screenshots/b.PNG", 1);
+            Add("Screenshots/a.jpg", 2);
+            Assert.Equal(["a.jpg", "b.PNG"], Screenshots.FindRecent(folder.FullName, now).Select(f => f.Name));
+        }
+        finally { folder.Delete(true); }
+    }
+
     [Fact]
     public void Tail_returns_only_complete_new_lines()
     {

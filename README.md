@@ -29,6 +29,23 @@ Adresse des Charakters auf poe.ninja im Browser kopieren, dann im Tray-Menü unt
 Klasse, und Zeilen und Bild sind anklickbar. Das Programm fragt poe.ninja nicht ab,
 nach einem Ligawechsel muss der Link also neu eingefügt werden.
 
+### Bug-Berichte
+
+`/bug` im Spielchat legt eine Nummer in die Zwischenablage. Das Programm öffnet dann das Bug-Forum des
+laufenden Spiels, und ein Browser-Skript füllt den neuen Beitrag mit Nummer, Screenshots und
+Systeminformationen aus. Abgesendet wird er von Hand.
+
+Einmalig einrichten:
+
+1. [Tampermonkey](https://www.tampermonkey.net) installieren, in Chrome und Edge in den Details der
+   Erweiterung *Nutzerskripts zulassen* einschalten.
+2. Dort ein neues Skript anlegen, den Inhalt von `browser/poe-bug-post.user.js` einfügen und speichern.
+3. Für Screenshots einen kostenlosen Schlüssel von <https://api.imgbb.com> in den Einstellungen eintragen.
+
+Hochgeladen werden mit F8 aufgenommene Bilder, die höchstens 5 Minuten alt sind (maximal 4). Das geschieht
+sofort nach `/bug`, also vor dem Absenden des Beitrags. Jeder mit dem Link kann sie sehen, auch sichtbaren Chat.
+Die Links zum Löschen stehen in `%APPDATA%\now-exiling\uploads.txt`.
+
 Grenzen:
 
 - Direkt nach einem Charakterwechsel ist der neue Charakter erst nach einem Level-up oder Tod bekannt.

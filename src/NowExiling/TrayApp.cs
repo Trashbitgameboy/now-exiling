@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
 namespace NowExiling;
 
 public class TrayApp : ApplicationContext
@@ -9,6 +13,9 @@ public class TrayApp : ApplicationContext
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 3000 };
     private LogTail? _tail;
     private bool _settingsOpen;
+    private readonly ClipboardWatcher _clipboard = new();
+    private readonly HashSet<string> _uploaded = [];
+    private string? _lastBugId;
 
     public TrayApp()
     {
@@ -22,6 +29,7 @@ public class TrayApp : ApplicationContext
         _icon.ContextMenuStrip.Opening += (_, e) => { BuildMenu(); e.Cancel = false; };
         BuildMenu();
 
+        _clipboard.Changed += OnClipboardChanged;
         _timer.Tick += (_, _) => Update();
         _timer.Start();
         if (_settings.AccountName.Length == 0) OpenSettings();
@@ -52,6 +60,57 @@ public class TrayApp : ApplicationContext
 
         _presence.Show(Settings.DiscordAppId,
             Presence.Describe(game.IsPoe2, _settings.AccountName, tracker.CurrentCharacter));
+    }
+
+    private async void OnClipboardChanged()
+    {
+        // Nur im Spiel Kopiertes ansehen, nichts aus anderen Programmen.
+        if (!_settings.BugReports || GameDetector.FindForeground() is not { } game) return;
+        try
+        {
+            // Manche Programme setzen denselben Inhalt mehrmals.
+            if (BugReport.ParseId(Clipboard.GetText()) is not { } id || id == _lastBugId) return;
+            _lastBugId = id;
+
+            var images = new List<string>();
+            var failed = 0;
+            if (_settings.ImgBbKey.Length > 0)
+            {
+                foreach (var file in Screenshots.FindRecent(Screenshots.Folder(game.IsPoe2), DateTime.UtcNow))
+                {
+                    if (_uploaded.Contains(file.FullName)) continue;
+                    if (await UploadScreenshot(file) is { } url) images.Add(url);
+                    else failed++;
+                }
+            }
+            var system = await Task.Run(SystemInfo.Describe);
+            Process.Start(new ProcessStartInfo(BugReport.ForumUrl(game.IsPoe2, id, system, images, failed))
+                { UseShellExecute = true });
+        }
+        catch (Exception e) when (e is ExternalException or IOException or UnauthorizedAccessException)
+        {
+            // Zwischenablage gesperrt, Ordner nicht lesbar oder kein Browser.
+            _icon.ShowBalloonTip(5000, "Bug-Bericht fehlgeschlagen", e.Message, ToolTipIcon.Warning);
+        }
+    }
+
+    private async Task<string?> UploadScreenshot(FileInfo file)
+    {
+        try
+        {
+            var (url, deleteUrl) = await Screenshots.Upload(file, _settings.ImgBbKey);
+            _uploaded.Add(file.FullName);
+            Directory.CreateDirectory(Settings.Folder);
+            File.AppendAllText(Path.Combine(Settings.Folder, "uploads.txt"),
+                $"{DateTime.Now:s}  {url}  löschen: {deleteUrl}{Environment.NewLine}");
+            return url;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException
+            or UnauthorizedAccessException or JsonException or KeyNotFoundException)
+        {
+            _icon.ShowBalloonTip(5000, "Screenshot nicht hochgeladen", e.Message, ToolTipIcon.Warning);
+            return null;
+        }
     }
 
     private void BuildMenu()
@@ -131,6 +190,7 @@ public class TrayApp : ApplicationContext
     private void Exit()
     {
         _timer.Stop();
+        _clipboard.Dispose();
         _presence.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
