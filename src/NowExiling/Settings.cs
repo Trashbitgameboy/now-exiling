@@ -9,6 +9,9 @@ public class Settings
 
     public string AccountName { get; set; } = "";
     public bool ExitWithDiscord { get; set; } = true;
+    public bool ShowArea { get; set; } = true;
+    public bool ShowDeaths { get; set; } = true;
+    public bool AutoUpdate { get; set; } = true;
     public bool BugReports { get; set; } = true;
     /// <summary>Eigener Schlüssel von api.imgbb.com. Ohne ihn werden keine Screenshots hochgeladen.</summary>
     public string ImgBbKey { get; set; } = "";

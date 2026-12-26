@@ -5,14 +5,16 @@ public class Tests
 {
     private const string Head = "2026/12/23 11:44:31 22200234 3ef23181 [INFO Client 14548] ";
 
+    private static readonly DateTime Time = new(2026, 12, 23, 11, 44, 31);
+
     [Fact]
     public void Parses_level_up() => Assert.Equal(
-        new LogEvent("MyMonk", "Acolyte of Chayula", 46),
+        new LogEvent(Time, "MyMonk", "Acolyte of Chayula", 46),
         LogParser.Parse(Head + ": MyMonk (Acolyte of Chayula) is now level 46"));
 
     [Fact]
     public void Parses_death() => Assert.Equal(
-        new LogEvent("MyMonk", null, null), LogParser.Parse(Head + ": MyMonk has been slain."));
+        new LogEvent(Time, "MyMonk"), LogParser.Parse(Head + ": MyMonk has been slain."));
 
     [Theory]
     [InlineData("#Troll: Fake (Witch) is now level 99")]
@@ -24,9 +26,9 @@ public class Tests
     public void Party_members_do_not_replace_own_character()
     {
         var t = new CharacterTracker();
-        t.Apply(new("Me", "Witch", 10));
+        t.Apply(new(Time, "Me", "Witch", 10));
         t.Select("Me");
-        t.Apply(new("Friend", "Ranger", 20));
+        t.Apply(new(Time, "Friend", "Ranger", 20));
         Assert.Equal("Me", t.Current);
     }
 
@@ -34,8 +36,83 @@ public class Tests
     public void Death_of_unknown_name_is_ignored()
     {
         var t = new CharacterTracker();
-        t.Apply(new("Stranger", null, null));
+        t.Apply(new(Time, "Stranger"));
         Assert.Empty(t.Characters);
+    }
+
+    [Fact]
+    public void Reading_the_log_again_does_not_count_deaths_twice()
+    {
+        var t = new CharacterTracker();
+        for (var start = 0; start < 2; start++)
+        {
+            t.Apply(new(Time, "Me", "Witch", 10));
+            t.Apply(new(Time.AddMinutes(1), "Me"));
+            t.Apply(new(Time.AddMinutes(2), "Me"));
+        }
+        Assert.Equal(2, t.Characters.Single().Deaths);
+    }
+
+    private const string Generating = "2026/12/23 11:44:31 22200234 2caa1679 [DEBUG Client 14548] Generating level ";
+
+    [Theory]
+    [InlineData("Akt 1: Hunting Grounds", Generating + "10 area \"G1_11\" with seed 1", Head + "[SCENE] Set Source [Act 1]", Head + "[SCENE] Set Source [Hunting Grounds]")]
+    [InlineData("Akt 6: Lioneye's Watch", Generating + "45 area \"2_6_town\" with seed 1", Head + ": You have entered Lioneye's Watch.")]
+    [InlineData("Map: Strand (Level 79)", Generating + "79 area \"MapWorldsStrand\" with seed 1", Head + "[SCENE] Set Source [Strand]")]
+    [InlineData("Map (Level 79)", Generating + "79 area \"MapWorldsStrand\" with seed 1", Head + "[SCENE] Set Source [(null)]")]
+    [InlineData("Celestial Hideout", Generating + "60 area \"HideoutCelestial\" with seed 1", Head + "[SCENE] Set Source [Celestial Hideout]")]
+    [InlineData("Lioneye's Watch", Generating + "79 area \"MapWorldsStrand\" with seed 1", Head + "[SCENE] Set Source [Strand]", Head + "[SCENE] Set Source [Lioneye's Watch]")]
+    [InlineData(null, Generating + "10 area \"G1_11\" with seed 1", "2026/12/23 12:00:00 ***** LOG FILE OPENING *****")]
+    [InlineData(null, Head + "#Troll: : You have entered Fake.", Head + "Troll: [SCENE] Set Source [Fake]")]
+    public void Describes_the_area(string? expected, params string[] lines)
+    {
+        var area = new AreaTracker();
+        foreach (var line in lines) area.Apply(line);
+        Assert.Equal(expected, area.Describe());
+    }
+
+    [Fact]
+    public void Presence_shows_area_and_deaths()
+    {
+        var text = Presence.Describe(true, "", new Character { Name = "MyMonk", Class = "Witch", Level = 46, Deaths = 1 }, "Akt 3: Jungle Ruins", true);
+        Assert.Equal("MyMonk · Level 46 · 1 Tod", text.Details);
+        Assert.Equal("Witch · Akt 3: Jungle Ruins", text.State);
+    }
+
+    [Theory]
+    [InlineData("v0.4.0", "NowExiling.exe", "sha256:ab", true)]
+    [InlineData("v0.3.0", "NowExiling.exe", "sha256:ab", false)]
+    [InlineData("v0.4.0", "other.zip", "sha256:ab", false)]
+    [InlineData("v0.4.0", "NowExiling.exe", null, false)]
+    [InlineData("nightly", "NowExiling.exe", "sha256:ab", false)]
+    public void Accepts_only_newer_releases_with_checksum(string tag, string asset, string? digest, bool accepted)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            tag_name = tag, assets = new[] { new { name = asset, digest, browser_download_url = "https://example.com/a" } },
+        });
+        Assert.Equal(accepted ? new Release(new(0, 4, 0), "https://example.com/a", "ab") : null,
+            Updater.Parse(json, new(0, 3, 0, 0)));
+    }
+
+    [Fact]
+    public void Update_replaces_the_program_only_with_matching_checksum()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string exe = Path.Combine(folder.FullName, "a.exe"), download = exe + ".new";
+            File.WriteAllText(exe, "old");
+            File.WriteAllText(download, "new");
+            Assert.Throws<InvalidDataException>(() => Updater.Replace(exe, download, "00"));
+            Assert.Equal("old", File.ReadAllText(exe));
+
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("new"u8));
+            Updater.Replace(exe, download, hash.ToLowerInvariant());
+            Assert.Equal("new", File.ReadAllText(exe));
+            Assert.Equal("old", File.ReadAllText(exe + ".old"));
+        }
+        finally { folder.Delete(true); }
     }
 
     [Fact]

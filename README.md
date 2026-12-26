@@ -17,9 +17,19 @@ sind im Developer Portal unter den Namen `poe1` und `poe2` hochzuladen.
 Wird Discord geschlossen, beendet sich das Programm nach etwa 30 Sekunden selbst. Wurde es vor Discord
 gestartet, wartet es, bis Discord läuft. Abschalten lässt sich das in den Einstellungen.
 
-Das Programm liest `logs\Client.txt` des laufenden Spiels. Ausgewertet werden nur Level-ups und
-Todesmeldungen. An Discord gehen ausschließlich Accountname, Charaktername, Klasse, Level und ein
-selbst hinterlegter poe.ninja-Link.
+Das Programm liest `logs\Client.txt` des laufenden Spiels. Ausgewertet werden nur Level-ups,
+Todesmeldungen und Gebietswechsel. An Discord gehen ausschließlich Accountname, Charaktername, Klasse,
+Level, Gebiet, Anzahl der Tode und ein selbst hinterlegter poe.ninja-Link. Gebiet und Tode lassen sich
+in den Einstellungen abschalten.
+
+Gezählt werden alle Tode, die noch im Log stehen, auch die vor der Installation. Tode vor dem ersten
+Level-up eines Charakters fehlen, weil er da noch nicht bekannt ist.
+
+### Start mit Windows und Updates
+
+*Mit Windows starten* in den Einstellungen einschalten. Ist *Automatisch aktualisieren* an, sucht das
+Programm beim Start und alle 6 Stunden auf GitHub nach einem neuen Release, prüft die Prüfsumme und
+startet neu, sobald kein Spiel läuft. Das funktioniert nur, wenn das Repository öffentlich ist.
 
 ### poe.ninja-Link
 
@@ -48,6 +58,7 @@ Die Links zum Löschen stehen in `%APPDATA%\now-exiling\uploads.txt`.
 
 Grenzen:
 
+- Level-ups und Tode werden nur mit englischer Spielsprache erkannt.
 - Direkt nach einem Charakterwechsel ist der neue Charakter erst nach einem Level-up oder Tod bekannt.
   Über *Ich spiele gerade* lässt er sich von Hand wählen.
 - In den Logs stehen auch Gruppenmitglieder. Deshalb die eigenen Charaktere anhaken.
@@ -62,5 +73,7 @@ Benötigt das .NET 10 SDK.
 dotnet test
 dotnet publish src/NowExiling -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
 ```
+
+Ein Release entsteht, wenn ein Tag wie `v0.3.0` gepusht wird; die Versionsnummer kommt aus dem Tag.
 
 Dieses Projekt steht in keiner Verbindung zu Grinding Gear Games oder Discord.
