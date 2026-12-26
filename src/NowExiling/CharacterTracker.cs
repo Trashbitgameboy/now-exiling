@@ -5,6 +5,9 @@ public class Character
     public string Name { get; set; } = "";
     public string Class { get; set; } = "";
     public int Level { get; set; }
+    public int Deaths { get; set; }
+    /// <summary>Das Log wird bei jedem Start neu gelesen; ältere Tode sind schon gezählt.</summary>
+    public DateTime LastDeath { get; set; }
     public bool Mine { get; set; }
     public string? ProfileUrl { get; set; }
 }
@@ -25,11 +28,16 @@ public class CharacterTracker
         if (known is null)
         {
             // Eine Todesmeldung ohne Klasse reicht nicht, um einen neuen Charakter anzulegen.
-            if (e.Class is null) return;
+            if (e.IsDeath) return;
             known = new Character { Name = e.Name };
         }
         known.Class = e.Class ?? known.Class;
         known.Level = e.Level ?? known.Level;
+        if (e.IsDeath && e.Time > known.LastDeath)
+        {
+            known.Deaths++;
+            known.LastDeath = e.Time;
+        }
         Characters.Remove(known);
         Characters.Insert(0, known);
 
