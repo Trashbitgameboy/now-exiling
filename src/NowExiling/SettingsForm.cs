@@ -12,6 +12,12 @@ public class SettingsForm : Form
         Text = "Mit Discord beenden", Size = new Size(ContentWidth, 28), Margin = new Padding(0, 20, 0, 0),
     };
 
+    private readonly ToggleSwitch _bugReports = new()
+    {
+        Text = "Bei /bug das Forum öffnen", Size = new Size(ContentWidth, 28), Margin = new Padding(0, 12, 0, 0),
+    };
+    private readonly InputField _imgBbKey = new() { Size = new Size(ContentWidth, 36), Margin = Padding.Empty };
+
     public SettingsForm(Settings settings)
     {
         Text = "now-exiling";
@@ -30,6 +36,9 @@ public class SettingsForm : Form
         _account.Box.Text = settings.AccountName;
         _account.Box.PlaceholderText = "Name#1234";
         _exitWithDiscord.Checked = settings.ExitWithDiscord;
+        _bugReports.Checked = settings.BugReports;
+        _imgBbKey.Box.Text = settings.ImgBbKey;
+        _imgBbKey.Box.PlaceholderText = "leer = keine Screenshots";
 
         var ok = new AccentButton
         {
@@ -60,6 +69,12 @@ public class SettingsForm : Form
         layout.Controls.Add(new Label { Text = "Accountname", AutoSize = true, Margin = new Padding(0, 24, 0, 6) });
         layout.Controls.Add(_account);
         layout.Controls.Add(_exitWithDiscord);
+        layout.Controls.Add(_bugReports);
+        layout.Controls.Add(new Label
+        {
+            Text = "ImgBB-Schlüssel für Screenshots", AutoSize = true, Margin = new Padding(0, 16, 0, 6),
+        });
+        layout.Controls.Add(_imgBbKey);
         layout.Controls.Add(ok);
         Controls.Add(layout);
 
@@ -68,6 +83,8 @@ public class SettingsForm : Form
             if (DialogResult != DialogResult.OK) return;
             settings.AccountName = _account.Box.Text.Trim();
             settings.ExitWithDiscord = _exitWithDiscord.Checked;
+            settings.BugReports = _bugReports.Checked;
+            settings.ImgBbKey = _imgBbKey.Box.Text.Trim();
             settings.Save();
         };
     }
