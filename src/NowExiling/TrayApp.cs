@@ -12,6 +12,9 @@ public class TrayApp : ApplicationContext
     private readonly NotifyIcon _icon;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 3000 };
     private LogTail? _tail;
+    private AreaTracker _area = new();
+    private DateTime _nextUpdateCheck = DateTime.UtcNow;
+    private bool _restartPending;
     private bool _settingsOpen;
     private readonly ClipboardWatcher _clipboard = new();
     private readonly HashSet<string> _uploaded = [];
@@ -34,6 +37,8 @@ public class TrayApp : ApplicationContext
         _icon.ContextMenuStrip.Opening += (_, e) => { BuildMenu(); e.Cancel = false; };
         BuildMenu();
 
+        Autostart.Refresh();
+        Updater.DeleteOldVersion(Environment.ProcessPath!);
         _clipboard.Changed += OnClipboardChanged;
         _expeditionKey.Pressed += OnExpeditionKey;
         _placedKey.Pressed += () => { _tracker?.Advance(); _overlay?.ShowState(""); };
@@ -50,6 +55,8 @@ public class TrayApp : ApplicationContext
         // Nicht beenden, solange der Einstellungsdialog offen ist.
         else if (_discord.IsClosed(DiscordWatcher.IsRunning(), DateTime.UtcNow) && !_settingsOpen) { Exit(); return; }
 
+        CheckForUpdate();
+
         var game = GameDetector.Find();
         // Nur belegen, solange ein Spiel läuft, damit das Kürzel sonst anderen Programmen gehört.
         if (_overlay is not null && (game is null || !_settings.ExpeditionHotKey)) CloseOverlay();
@@ -59,23 +66,67 @@ public class TrayApp : ApplicationContext
             _icon.ShowBalloonTip(5000, "Expeditions-Route nicht verfügbar",
                 $"{HotKey.Name(Keys.F9)} ist schon von einem anderen Programm belegt.", ToolTipIcon.Warning);
         }
-        if (game is null) { _presence.Clear(); return; }
+        if (game is null)
+        {
+            _presence.Clear();
+            // Nicht mitten im Spiel oder beim Ändern der Einstellungen neu starten.
+            if (_restartPending && !_settingsOpen) Restart();
+            return;
+        }
 
         var tracker = game.IsPoe2 ? _settings.Poe2 : _settings.Poe1;
         tracker.LogPath = game.LogPath;
         try
         {
-            if (_tail?.Path != game.LogPath) _tail = new LogTail(game.LogPath);
+            if (_tail?.Path != game.LogPath)
+            {
+                _tail = new LogTail(game.LogPath);
+                _area = new();
+            }
             var changed = false;
             foreach (var line in _tail.ReadNewLines())
+            {
+                _area.Apply(line);
                 if (LogParser.Parse(line) is { } e) { tracker.Apply(e); changed = true; }
+            }
             if (changed) _settings.Save();
         }
         catch (IOException) { _tail = null; }
         catch (UnauthorizedAccessException) { _tail = null; }
 
         _presence.Show(Settings.DiscordAppId,
-            Presence.Describe(game.IsPoe2, _settings.AccountName, tracker.CurrentCharacter));
+            Presence.Describe(game.IsPoe2, _settings.AccountName, tracker.CurrentCharacter,
+                _settings.ShowArea ? _area.Describe() : null, _settings.ShowDeaths));
+    }
+
+    private async void CheckForUpdate()
+    {
+#if !DEBUG // Sonst ersetzt sich ein selbst gebautes Programm durch das Release.
+        if (!_settings.AutoUpdate || _restartPending || DateTime.UtcNow < _nextUpdateCheck) return;
+        _nextUpdateCheck = DateTime.UtcNow.AddHours(6);
+        try
+        {
+            if (await Updater.InstallLatest(Environment.ProcessPath!) is not { } version) return;
+            _restartPending = true;
+            _icon.ShowBalloonTip(5000, "Update installiert",
+                $"Version {version} startet, sobald das Spiel beendet ist.", ToolTipIcon.Info);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
+        {
+            // Offline oder GitHub nicht erreichbar: beim nächsten Mal wieder versuchen.
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _icon.ShowBalloonTip(5000, "Update fehlgeschlagen", e.Message, ToolTipIcon.Warning);
+        }
+#endif
+    }
+
+    private void Restart()
+    {
+        _restartPending = false;
+        Process.Start(new ProcessStartInfo(Environment.ProcessPath!, Updater.RestartArgument) { UseShellExecute = false });
+        Exit();
     }
 
     /// <summary>Ein Tastendruck, eine Aufnahme: öffnet die Planung oder prüft die laufende Route.</summary>
@@ -227,7 +278,7 @@ public class TrayApp : ApplicationContext
         // Eigene zuerst, damit sie nicht zwischen Gruppenmitgliedern verschwinden.
         foreach (var c in tracker.Characters.OrderByDescending(c => c.Mine).Take(25))
         {
-            var label = $"{c.Name} (Level {c.Level} {c.Class})";
+            var label = $"{c.Name} (Level {c.Level} {c.Class}, {Presence.DeathCount(c.Deaths)})";
             playing.DropDownItems.Add(new ToolStripMenuItem(label, null, (_, _) =>
             {
                 tracker.Select(c.Name);

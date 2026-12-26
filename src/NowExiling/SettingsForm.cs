@@ -7,16 +7,18 @@ public class SettingsForm : Form
     private const int ContentWidth = 320;
 
     private readonly InputField _account = new() { Size = new Size(ContentWidth, 36), Margin = Padding.Empty };
-    private readonly ToggleSwitch _exitWithDiscord = new()
-    {
-        Text = "Mit Discord beenden", Size = new Size(ContentWidth, 28), Margin = new Padding(0, 20, 0, 0),
-    };
-
-    private readonly ToggleSwitch _bugReports = new()
-    {
-        Text = "Bei /bug das Forum öffnen", Size = new Size(ContentWidth, 28), Margin = new Padding(0, 12, 0, 0),
-    };
+    private readonly ToggleSwitch _showArea = Toggle("Gebiet anzeigen", 20);
+    private readonly ToggleSwitch _showDeaths = Toggle("Tode anzeigen");
+    private readonly ToggleSwitch _autostart = Toggle("Mit Windows starten");
+    private readonly ToggleSwitch _exitWithDiscord = Toggle("Mit Discord beenden");
+    private readonly ToggleSwitch _autoUpdate = Toggle("Automatisch aktualisieren");
+    private readonly ToggleSwitch _bugReports = Toggle("Bei /bug das Forum öffnen");
     private readonly InputField _imgBbKey = new() { Size = new Size(ContentWidth, 36), Margin = Padding.Empty };
+
+    private static ToggleSwitch Toggle(string text, int top = 12) => new()
+    {
+        Text = text, Size = new Size(ContentWidth, 28), Margin = new Padding(0, top, 0, 0),
+    };
 
     public SettingsForm(Settings settings)
     {
@@ -35,7 +37,11 @@ public class SettingsForm : Form
 
         _account.Box.Text = settings.AccountName;
         _account.Box.PlaceholderText = "Name#1234";
+        _showArea.Checked = settings.ShowArea;
+        _showDeaths.Checked = settings.ShowDeaths;
+        _autostart.Checked = Autostart.Enabled;
         _exitWithDiscord.Checked = settings.ExitWithDiscord;
+        _autoUpdate.Checked = settings.AutoUpdate;
         _bugReports.Checked = settings.BugReports;
         _imgBbKey.Box.Text = settings.ImgBbKey;
         _imgBbKey.Box.PlaceholderText = "leer = keine Screenshots";
@@ -68,7 +74,11 @@ public class SettingsForm : Form
         });
         layout.Controls.Add(new Label { Text = "Accountname", AutoSize = true, Margin = new Padding(0, 24, 0, 6) });
         layout.Controls.Add(_account);
+        layout.Controls.Add(_showArea);
+        layout.Controls.Add(_showDeaths);
+        layout.Controls.Add(_autostart);
         layout.Controls.Add(_exitWithDiscord);
+        layout.Controls.Add(_autoUpdate);
         layout.Controls.Add(_bugReports);
         layout.Controls.Add(new Label
         {
@@ -82,7 +92,11 @@ public class SettingsForm : Form
         {
             if (DialogResult != DialogResult.OK) return;
             settings.AccountName = _account.Box.Text.Trim();
+            settings.ShowArea = _showArea.Checked;
+            settings.ShowDeaths = _showDeaths.Checked;
+            if (_autostart.Checked != Autostart.Enabled) Autostart.Enabled = _autostart.Checked;
             settings.ExitWithDiscord = _exitWithDiscord.Checked;
+            settings.AutoUpdate = _autoUpdate.Checked;
             settings.BugReports = _bugReports.Checked;
             settings.ImgBbKey = _imgBbKey.Box.Text.Trim();
             settings.Save();
