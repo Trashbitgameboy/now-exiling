@@ -44,7 +44,7 @@ nach einem Ligawechsel muss der Link also neu eingefügt werden.
 `/bug` im Spielchat legt eine Nummer in die Zwischenablage. Das Programm öffnet dann das Bug-Forum des
 laufenden Spiels, und ein Browser-Skript füllt den neuen Beitrag mit Nummer, Screenshots und
 Systeminformationen aus. Abgesendet wird er von Hand. Für Path of Exile 2 öffnet sich
-<https://pathofexile2.com/community/feedback>; dort zeigt das Skript den Text nur zum Kopieren an.
+<https://pathofexile2.com/community/new-post>. Findet das Skript dort die Felder nicht, zeigt es den Text zum Kopieren an.
 
 Einmalig einrichten:
 

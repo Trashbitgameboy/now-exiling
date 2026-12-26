@@ -167,7 +167,7 @@ public class Tests
 
     [Fact]
     public void Forum_url_carries_the_report() => Assert.Equal(
-        "https://pathofexile2.com/community/feedback#bugid=123456&sys=CPU%3A%20A%2BB%0ARAM%3A%2032%20GB"
+        "https://pathofexile2.com/community/new-post#bugid=123456&sys=CPU%3A%20A%2BB%0ARAM%3A%2032%20GB"
         + "&img=https%3A%2F%2Fi.ibb.co%2Fabc%2Fa.png&failed=1",
         BugReport.ForumUrl(true, "123456", "CPU: A+B\nRAM: 32 GB", ["https://i.ibb.co/abc/a.png"], 1));
 

@@ -23,7 +23,7 @@ public static partial class BugReport
     {
         // PoE 2 meldet seit dem 14.12.2026 auf der eigenen Website, das alte Forum 2214 ist gesperrt.
         var forum = isPoe2
-            ? "https://pathofexile2.com/community/feedback"
+            ? "https://pathofexile2.com/community/new-post"
             : "https://www.pathofexile.com/forum/new-thread/413";
         var url = forum
             + $"#bugid={id}&sys={Uri.EscapeDataString(systemInfo)}";
