@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Erzeugt assets/poe2-mods.json aus den Spieldaten von https://repoe-fork.github.io/poe2/.
+
+Nach einem Patch erneut ausführen: python3 tools/update-poe2-mods.py [Ordner mit bereits geladenen Dateien]
+"""
+import json
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+SOURCE = "https://repoe-fork.github.io/poe2/"
+TARGET = Path(__file__).resolve().parent.parent / "assets" / "poe2-mods.json"
+
+ARMOUR = ["Body Armours", "Helmets", "Gloves", "Boots", "Tower Shields", "Targes", "Crest Shields", "Bucklers", "Foci"]
+SHIELDS = ["Tower Shields", "Targes", "Crest Shields", "Bucklers"]
+JEWELLERY = ["Amulets", "Rings"]
+ONE_HAND = ["One Hand Maces", "One Hand Swords", "One Hand Axes", "Daggers", "Claws", "Flails", "Spears", "Bows"]
+TWO_HAND = ["Two Hand Maces", "Two Hand Swords", "Two Hand Axes", "Quarterstaves", "Talismans", "Crossbows", "Traps"]
+RANGED = ["Bows", "Crossbows", "Traps"]
+MARTIAL = ONE_HAND + TWO_HAND
+MELEE = [c for c in MARTIAL if c not in RANGED]
+CLASSES = ARMOUR + ["Quivers", "Belts"] + JEWELLERY + MARTIAL + ["Wands", "Staves", "Sceptres"]
+RESISTANCE = ARMOUR + ["Belts"] + JEWELLERY
+
+# Garantierter Stat je Essenz. Die Zuordnung fehlt in den Spieldaten und stammt von https://poe2db.tw/us/Essence.
+# Essence of the Infinite fehlt, weil sie eines von drei Attributen gibt.
+ESSENCES = [
+    ("Greater Essence of the Body", ["Belts", "Body Armours", "Helmets", *SHIELDS], r"\+\(120-139\) to maximum Life"),
+    ("Greater Essence of the Body", ["Amulets", "Boots", "Gloves"], r"\+\(100-119\) to maximum Life"),
+    ("Greater Essence of the Mind", ["Belts", "Boots", "Gloves", "Helmets"], r"\+\(80-89\) to maximum Mana"),
+    ("Greater Essence of the Mind", JEWELLERY, r"\+\(90-104\) to maximum Mana"),
+    ("Greater Essence of Enhancement", ARMOUR, r"\(68-79\)% increased (Armour|Evasion|Energy Shield).*"),
+    ("Greater Essence of Abrasion", ONE_HAND, r"Adds \(16-24\) to \(28-42\) Physical Damage"),
+    ("Greater Essence of Abrasion", TWO_HAND, r"Adds \(21-32\) to \(36-54\) Physical Damage"),
+    ("Greater Essence of Flames", ONE_HAND, r"Adds \(35-44\) to \(56-71\) Fire Damage"),
+    ("Greater Essence of Flames", TWO_HAND, r"Adds \(51-64\) to \(77-98\) Fire Damage"),
+    ("Greater Essence of Ice", ONE_HAND, r"Adds \(31-38\) to \(47-59\) Cold Damage"),
+    ("Greater Essence of Ice", TWO_HAND, r"Adds \(42-53\) to \(64-81\) Cold Damage"),
+    ("Greater Essence of Electricity", ONE_HAND, r"Adds \(1-6\) to \(85-107\) Lightning Damage"),
+    ("Greater Essence of Electricity", TWO_HAND, r"Adds \(1-8\) to \(117-149\) Lightning Damage"),
+    ("Greater Essence of Ruin", RESISTANCE, r"\+\(16-19\)% to Chaos Resistance"),
+    ("Greater Essence of Battle", [*MARTIAL, "Gloves", "Quivers"], r"\+\(237-346\) to Accuracy Rating"),
+    ("Greater Essence of Sorcery", ["Wands"], r"\(42-46\)% more Spell Damage"),
+    ("Greater Essence of Sorcery", ["Foci"], r"\(18-19\)% more Spell Damage"),
+    ("Greater Essence of Sorcery", ["Staves"], r"\(67-76\)% more Spell Damage"),
+    ("Greater Essence of Haste", MELEE, r"\(23-25\)% increased Attack Speed"),
+    ("Greater Essence of Haste", RANGED, r"\(14-16\)% increased Attack Speed"),
+    ("Greater Essence of Insulation", RESISTANCE, r"\+\(31-35\)% to Fire Resistance"),
+    ("Greater Essence of Thawing", RESISTANCE, r"\+\(31-35\)% to Cold Resistance"),
+    ("Greater Essence of Grounding", RESISTANCE, r"\+\(31-35\)% to Lightning Resistance"),
+    ("Greater Essence of Opulence", ["Boots", "Gloves", "Helmets", *JEWELLERY], r"\(15-18\)% increased Rarity of Items found"),
+    ("Greater Essence of Seeking", MARTIAL, r"\(37-46\)% increased Critical Hit Chance"),
+    ("Greater Essence of Seeking", ["Foci", "Wands"], r"\(47-53\)% increased Critical Hit Chance for Spells"),
+    ("Greater Essence of Seeking", ["Staves"], r"\(70-79\)% increased Critical Hit Chance for Spells"),
+    ("Greater Essence of Alacrity", ["Foci", "Wands"], r"\(22-24\)% increased Cast Speed"),
+    ("Greater Essence of Alacrity", ["Staves"], r"\(34-37\)% increased Cast Speed"),
+    ("Greater Essence of Command", ["Sceptres"], r"Allies in your Presence deal \(75-89\)% increased Damage"),
+]
+
+# Schlagworte, deren Stats der Katalysator auf Ringen und Amuletten verstärkt, aus den Beschreibungen in base_items.
+CATALYSTS = {
+    "Flesh Catalyst": ["life"], "Neural Catalyst": ["mana"], "Carapace Catalyst": ["armour", "evasion", "energy_shield"],
+    "Uul-Netol's Catalyst": ["physical"], "Xoph's Catalyst": ["fire"], "Tul's Catalyst": ["cold"],
+    "Esh's Catalyst": ["lightning"], "Chayula's Catalyst": ["chaos"], "Reaver Catalyst": ["attack"],
+    "Sibilant Catalyst": ["caster"], "Skittering Catalyst": ["speed"], "Adaptive Catalyst": ["attribute"],
+    "Necrotic Catalyst": ["minion"],
+}
+
+
+def load(name):
+    if len(sys.argv) > 1:
+        return json.loads((Path(sys.argv[1]) / f"{name}.json").read_text("utf-8"))
+    with urllib.request.urlopen(f"{SOURCE}{name}.min.json") as response:
+        return json.load(response)
+
+
+def plain(text):
+    """[Resistances|Fire Resistance] wird Fire Resistance, [Physical] wird Physical."""
+    return re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", text).replace("\n", " / ")
+
+
+def family(item_class, tiers, mods, used):
+    entries = sorted(((mods[key]["required_level"], key) for key in tiers), reverse=True)
+    first = mods[entries[0][1]]
+    # „no_…“-Schlagworte sperren auf Zaubererwaffen Stats anderer Elemente.
+    blocked = {w["tag"] for w in first["spawn_weights"] if w["weight"] == 0 and w["tag"].startswith("no_")}
+    result = {"Group": first["groups"][0], "Tiers": [{"Level": level, "Text": plain(mods[key]["text"])} for level, key in entries]}
+    if first["adds_tags"]:
+        result["Blocks"] = sorted(first["adds_tags"])
+    if blocked:
+        result["BlockedBy"] = sorted(blocked)
+    catalysts = [c for c, tags in CATALYSTS.items() if set(tags) & set(first["implicit_tags"])]
+    if item_class in JEWELLERY and catalysts:
+        result["Catalysts"] = catalysts
+    for index, (essence, classes, pattern) in enumerate(ESSENCES):
+        if item_class not in classes:
+            continue
+        for tier, (_, key) in enumerate(entries):
+            if re.fullmatch(pattern, plain(mods[key]["text"])):
+                result["Essence"], result["EssenceTier"] = essence, tier
+                used.add((index, item_class))
+    return result
+
+
+def main():
+    mods, bases, by_base = load("mods"), load("base_items"), load("mods_by_base")
+    pools, pool_index, names, used = [], {}, {}, set()
+    for item_class in CLASSES:
+        for group in by_base[item_class].values():
+            pool = {
+                "Class": item_class,
+                **{side.capitalize() + "es": [family(item_class, tiers, mods, used)
+                                              for tiers in group["mods"].get(side, {}).values()]
+                   for side in ("prefix", "suffix")},
+            }
+            wanted = {bases[b]["name"] for b in group["bases"]
+                      if bases[b]["release_state"] == "released" and "demigods" not in bases[b]["tags"]}
+            if not wanted or not pool["Prefixes"]:
+                continue
+            index = pool_index.setdefault(json.dumps(pool, sort_keys=True), len(pools))
+            if index == len(pools):
+                pools.append(pool)
+            for name in wanted:
+                names.setdefault(name, set()).add(index)
+
+    # Gleichnamige Basen mit verschiedenen Stats kann der kopierte Text nicht unterscheiden.
+    ambiguous = sorted(n for n, found in names.items() if len(found) > 1)
+    missing = [(e[0], c) for i, e in enumerate(ESSENCES) for c in e[1] if (i, c) not in used]
+    print(f"{len(names)} Basen, {len(pools)} Pools, mehrdeutig: {ambiguous}, Essenzen ohne Treffer: {missing}")
+    TARGET.write_text(json.dumps(
+        {"Pools": pools, "Bases": {n: sorted(names[n])[0] for n in sorted(names) if n not in ambiguous}},
+        ensure_ascii=False, separators=(",", ":")), "utf-8")
+
+
+if __name__ == "__main__":
+    main()

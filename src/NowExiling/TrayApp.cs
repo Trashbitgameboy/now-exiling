@@ -24,6 +24,7 @@ public class TrayApp : ApplicationContext
     private ExpeditionForm? _expedition;
     private RouteTracker? _tracker;
     private RouteOverlay? _overlay;
+    private CraftingForm? _crafting;
 
     public TrayApp()
     {
@@ -69,8 +70,8 @@ public class TrayApp : ApplicationContext
         if (game is null)
         {
             _presence.Clear();
-            // Nicht mitten im Spiel oder beim Ändern der Einstellungen neu starten.
-            if (_restartPending && !_settingsOpen) Restart();
+            // Nicht mitten im Spiel, beim Ändern der Einstellungen oder beim Crafting neu starten.
+            if (_restartPending && !_settingsOpen && _crafting is null) Restart();
             return;
         }
 
@@ -266,6 +267,7 @@ public class TrayApp : ApplicationContext
             _settings.ExpeditionHotKey = !_settings.ExpeditionHotKey;
             _settings.Save();
         }) { Checked = _settings.ExpeditionHotKey });
+        items.Add("Crafting-Reihenfolge (PoE 2)…", null, (_, _) => OpenCrafting());
         items.Add("Einstellungen…", null, (_, _) => OpenSettings());
         items.Add("Beenden", null, (_, _) => Exit());
     }
@@ -325,6 +327,17 @@ public class TrayApp : ApplicationContext
         _icon.ShowBalloonTip(3000, "Link gespeichert", $"{c.Name}: {url}", ToolTipIcon.Info);
     }
 
+    private void OpenCrafting()
+    {
+        if (_crafting is null)
+        {
+            _crafting = new CraftingForm();
+            _crafting.FormClosed += (_, _) => _crafting = null;
+            _crafting.Show();
+        }
+        _crafting.Activate();
+    }
+
     private void OpenSettings()
     {
         if (_settingsOpen) return;
@@ -339,6 +352,7 @@ public class TrayApp : ApplicationContext
         _clipboard.Dispose();
         CloseOverlay();
         _expedition?.Close();
+        _crafting?.Close();
         foreach (var key in new[] { _expeditionKey, _placedKey, _endKey }) key.Dispose();
         _presence.Dispose();
         _icon.Visible = false;
