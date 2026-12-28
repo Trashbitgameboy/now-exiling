@@ -17,9 +17,6 @@ public class Settings
     public string ImgBbKey { get; set; } = "";
     public CharacterTracker Poe1 { get; set; } = new();
     public CharacterTracker Poe2 { get; set; } = new();
-    public bool ExpeditionHotKey { get; set; } = true;
-    public ExpeditionSettings Expedition1 { get; set; } = new();
-    public ExpeditionSettings Expedition2 { get; set; } = new();
 
     public static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "now-exiling");
