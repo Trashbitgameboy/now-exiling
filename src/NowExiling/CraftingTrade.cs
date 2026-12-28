@@ -38,11 +38,30 @@ public static class CraftingTrade
         ["Quarterstaves"] = "weapon.warstaff", ["Staves"] = "weapon.staff", ["Wands"] = "weapon.wand", ["Sceptres"] = "weapon.sceptre",
     };
 
-    /// <summary>Sucht ein Unikat nach Namen.</summary>
-    public static string UniqueUrl(string league, string name, string baseName) => Url(league, new()
+    /// <summary>Sucht ein Unikat nach Namen, auf Wunsch nur mit bestimmten Modifiern.</summary>
+    public static string UniqueUrl(string league, string name, string baseName, IReadOnlyList<TradeStats.Filter>? stats = null)
     {
-        ["status"] = new { option = "available" }, ["name"] = name, ["type"] = baseName,
-    });
+        var query = new Dictionary<string, object> { ["status"] = new { option = "available" }, ["name"] = name, ["type"] = baseName };
+        if (stats is { Count: > 0 }) query["stats"] = Groups(stats.Select(s => (s.Ids, s.Min, s.Exact)));
+        return Url(league, query);
+    }
+
+    /// <summary>Manche Stats führt die Handelsseite mehrfach. Dann genügt einer davon.</summary>
+    private static List<object> Groups(IEnumerable<(string Ids, double? Limit, bool Exact)> wanted)
+    {
+        var list = wanted.ToList();
+        var groups = new List<object>
+        {
+            new { type = "and", filters = list.Where(w => !w.Ids.Contains(',')).Select(w => One(w.Ids, w.Limit, w.Exact)).ToList() },
+        };
+        groups.AddRange(list.Where(w => w.Ids.Contains(','))
+            .Select(w => new { type = "count", value = new { min = 1 }, filters = w.Ids.Split(',').Select(id => One(id, w.Limit, w.Exact)).ToList() }));
+        return groups;
+
+        // Bei „reduced“ rechnet die Handelsseite mit negativen Werten, und kleiner ist besser.
+        static object One(string id, double? limit, bool exact) =>
+            limit is not { } value ? new { id } : exact ? new { id, value = new { min = value, max = value } } : value < 0 ? new { id, value = new { max = value } } : new { id, value = new { min = value } };
+    }
 
     /// <summary>Sucht Items einer Art, die alle Stats mindestens in der gewählten Stufe tragen.</summary>
     /// <param name="loose">
@@ -61,26 +80,14 @@ public static class CraftingTrade
                 else wanted[index] = (key, wanted[index].Value + value * times);
             }
 
-        var groups = new List<object>
-        {
-            new { type = "and", filters = wanted.Where(w => !w.Ids.Contains(',')).Select(w => Filter(w.Ids, w.Value)).ToList() },
-        };
-        // Manche Stats führt die Handelsseite mehrfach. Dann genügt einer davon.
-        groups.AddRange(wanted.Where(w => w.Ids.Contains(','))
-            .Select(w => new { type = "count", value = new { min = 1 }, filters = w.Ids.Split(',').Select(id => Filter(id, w.Value)).ToList() }));
+        // 0 steht für Stats ohne Zahl.
+        var groups = Groups(wanted.Select(w => { var limit = Math.Round(loose ? w.Value * Share : w.Value, 2); return (w.Ids, limit == 0 ? (double?)null : limit, false); }));
         return Url(league, new()
         {
             ["status"] = new { option = "available" },
             ["stats"] = groups,
             ["filters"] = new { type_filters = new { filters = new { category = new { option = Categories[itemClass] } } } },
         });
-
-        object Filter(string id, double value)
-        {
-            // Bei „reduced“ rechnet die Handelsseite mit negativen Werten, und kleiner ist besser. 0 steht für Stats ohne Zahl.
-            var limit = Math.Round(loose ? value * Share : value, 2);
-            return limit == 0 ? new { id } : limit < 0 ? new { id, value = new { max = limit } } : new { id, value = new { min = limit } };
-        }
     }
 
     public static void Open(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });

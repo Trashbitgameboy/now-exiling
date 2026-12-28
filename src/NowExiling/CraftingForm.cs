@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace NowExiling;
 
 /// <summary>Nimmt ein kopiertes Basis-Item an, lässt Stats wählen und zeigt die Schritte der Reihe nach.</summary>
-public class CraftingForm : Form
+public class CraftingForm : CaptionlessForm
 {
     private sealed record Row(bool IsPrefix, PickField Stat, PickField Tier)
     {
@@ -15,10 +15,10 @@ public class CraftingForm : Form
 
     private readonly CraftingData _data = CraftingData.Load();
     private readonly List<Row> _rows = [];
-    private readonly Label _item = Line("Noch kein Item", 12, CraftingTheme.Cream), _details = Line("", 9, CraftingTheme.Muted);
+    private readonly Label _item = Line("Noch kein Item", 12, Theme.Bright), _details = Line("", 9, Theme.Muted);
     private readonly ToggleSwitch _legacy = new()
     {
-        Text = "Omen für Regal Orb und Alchemy", Dock = DockStyle.Top, Height = 30, ForeColor = CraftingTheme.Text, Margin = new Padding(3, 18, 3, 0),
+        Text = "Omen für Regal Orb und Alchemy", Dock = DockStyle.Top, Height = 30, ForeColor = Theme.Text, Margin = new Padding(3, 18, 3, 0),
     };
     private readonly CardList _plan = new(), _buildList = new(), _itemList = new();
     private readonly InventoryView _inventory = new();
@@ -30,19 +30,19 @@ public class CraftingForm : Form
     private readonly PickField _league = new(false) { Placeholder = "Noch keine Preise geladen", Dock = DockStyle.Top, Height = 28, Margin = new Padding(3, 2, 3, 5) };
     private readonly TextBox _planName = new()
     {
-        Dock = DockStyle.Top, BorderStyle = BorderStyle.FixedSingle, BackColor = CraftingTheme.Card, ForeColor = CraftingTheme.Cream,
+        Dock = DockStyle.Top, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Panel, ForeColor = Theme.Bright,
         PlaceholderText = "Name für diesen Plan", MaxLength = 60, Margin = new Padding(3, 2, 3, 5),
     };
     private readonly PickField _folder = new(false) { Dock = DockStyle.Fill, Margin = new Padding(3, 4, 3, 4) };
     private readonly TextBox _folderName = new()
     {
-        Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = CraftingTheme.Card, ForeColor = CraftingTheme.Cream,
+        Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Panel, ForeColor = Theme.Bright,
         PlaceholderText = "Name für neuen Ordner", MaxLength = 40, Margin = new Padding(12, 6, 3, 4),
     };
     private readonly PickField _base = new(true) { Dock = DockStyle.Top, Height = 28, Margin = new Padding(3, 8, 3, 2), Visible = false };
     private readonly ToggleSwitch _collect = new()
     {
-        Text = "Kopierte Build-Codes automatisch hinzufügen", Dock = DockStyle.Top, Height = 34, ForeColor = CraftingTheme.Text, Checked = true,
+        Text = "Kopierte Build-Codes automatisch hinzufügen", Dock = DockStyle.Top, Height = 34, ForeColor = Theme.Text, Checked = true,
     };
     private readonly List<ReferenceBuild> _builds = [];
     /// <summary>Items der Builds von der Art, die gerade geplant wird.</summary>
@@ -60,19 +60,20 @@ public class CraftingForm : Form
     public CraftingForm()
     {
         Text = "Crafting-Reihenfolge (Path of Exile 2)";
+        Theme.WindowFrame(this);
         Icon = Theme.AppIcon(new Size(32, 32));
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(1120, 780);
         MinimumSize = new Size(860, 560);
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = CraftingTheme.Background;
-        ForeColor = CraftingTheme.Text;
+        BackColor = Theme.Background;
+        ForeColor = Theme.Text;
         Font = Theme.Ui(10);
         var side = new TableLayoutPanel { Dock = DockStyle.Left, Width = 430, ColumnCount = 1, AutoScroll = true, Padding = new Padding(18, 4, 14, 12) };
         side.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         CraftingTheme.DarkScrollBars(side);
-        var paste = new CrimsonButton { Text = "Item einfügen", Dock = DockStyle.Top, Height = 46, Font = Theme.Ui(13), Margin = new Padding(3, 3, 3, 10) };
+        var paste = new AccentButton { Text = "Item einfügen", Dock = DockStyle.Top, Height = 46, Font = Theme.Ui(13), Margin = new Padding(3, 3, 3, 10) };
         paste.Click += (_, _) => PasteItem();
         side.Controls.Add(paste);
         side.Controls.Add(_item);
@@ -86,7 +87,7 @@ public class CraftingForm : Form
         }
         _legacy.CheckedChanged += (_, _) => ShowPlan();
         side.Controls.Add(_legacy);
-        var hint = Line("Sind wohl nicht mehr zu bekommen. Nur einschalten, wenn du sie hast.", 9, CraftingTheme.Muted);
+        var hint = Line("Sind wohl nicht mehr zu bekommen. Nur einschalten, wenn du sie hast.", 9, Theme.Muted);
         side.Controls.Add(hint);
 
         side.Controls.Add(Section("Pläne"));
@@ -97,7 +98,7 @@ public class CraftingForm : Form
         buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         foreach (var (text, action) in new (string, Action)[] { ("Speichern", SavePlan), ("Löschen", DeletePlan) })
         {
-            var button = new CrimsonButton { Text = text, Dock = DockStyle.Fill, Font = Theme.Ui(10), Margin = new Padding(3) };
+            var button = new AccentButton { Text = text, Dock = DockStyle.Fill, Font = Theme.Ui(10), Margin = new Padding(3), Secondary = text == "Löschen" };
             button.Click += (_, _) => action();
             buttons.Controls.Add(button);
         }
@@ -106,7 +107,7 @@ public class CraftingForm : Form
         side.Controls.Add(_league);
         side.Controls.Add(Section("Preise anzeigen in"));
         side.Controls.Add(_unit);
-        var topMost = new ToggleSwitch { Text = "Fenster immer im Vordergrund", Dock = DockStyle.Top, Height = 30, ForeColor = CraftingTheme.Text, Margin = new Padding(3, 12, 3, 0) };
+        var topMost = new ToggleSwitch { Text = "Fenster immer im Vordergrund", Dock = DockStyle.Top, Height = 30, ForeColor = Theme.Text, Margin = new Padding(3, 12, 3, 0) };
         topMost.CheckedChanged += (_, _) => TopMost = topMost.Checked;
         side.Controls.Add(topMost);
         _saved.Picked += OpenPlan;
@@ -140,6 +141,8 @@ public class CraftingForm : Form
         Controls.Add(_stages);
         Controls.Add(FolderBar());
         Controls.Add(new CraftingHeader { Text = "Crafting-Reihenfolge", Dock = DockStyle.Top, Height = 76 });
+        // Zuletzt hinzugefügt, damit die Fensterleiste ganz oben liegt.
+        Controls.Add(new TitleBar(this));
         LoadFolder();
         Corruption.Attach(this);
         Shown += (_, _) => ShowBuilds();
@@ -165,13 +168,13 @@ public class CraftingForm : Form
         var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 5, Padding = new Padding(18, 4, 18, 4) };
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         foreach (var share in new[] { 38, 30, 16, 16 }) bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, share));
-        bar.Controls.Add(new Label { Text = "Ordner", AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = CraftingTheme.Gold });
+        bar.Controls.Add(new Label { Text = "Ordner", AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Theme.Muted });
         _folder.Picked += () => SwitchFolder(() => _store.ActiveFolder = _store.Folders[_folder.SelectedIndex].Name);
         bar.Controls.Add(_folder);
         bar.Controls.Add(_folderName);
         foreach (var (text, action) in new (string, Action)[] { ("Anlegen", AddFolder), ("Löschen", DeleteFolder) })
         {
-            var button = new CrimsonButton { Text = text, Dock = DockStyle.Fill, Font = Theme.Ui(9.5f), Margin = new Padding(3) };
+            var button = new AccentButton { Text = text, Dock = DockStyle.Fill, Font = Theme.Ui(9.5f), Margin = new Padding(3), Secondary = text == "Löschen" };
             button.Click += (_, _) => action();
             bar.Controls.Add(button);
         }
@@ -241,9 +244,9 @@ public class CraftingForm : Form
 
     private Panel BuildPage()
     {
-        CrimsonButton Button(string text, Action action)
+        AccentButton Button(string text, Action action)
         {
-            var button = new CrimsonButton { Text = text, Dock = DockStyle.Fill, Font = Theme.Ui(11), Margin = new Padding(3) };
+            var button = new AccentButton { Text = text, Dock = DockStyle.Fill, Font = Theme.Ui(11), Margin = new Padding(3) };
             button.Click += (_, _) => action();
             return button;
         }
@@ -280,9 +283,9 @@ public class CraftingForm : Form
         if (_builds.Count == 0)
             cards.Add(new ListCard("So geht es los",
             [
-                new("1.  Auf poe.ninja einen Charakter aus deiner Suchliste öffnen", "", CraftingTheme.Cream),
-                new("2.  Dort den Path-of-Building-Code kopieren", "", CraftingTheme.Cream),
-                new("3.  Hier Strg+V drücken und mit weiteren Charakteren wiederholen", "", CraftingTheme.Cream),
+                new("1.  Auf poe.ninja einen Charakter aus deiner Suchliste öffnen", "", Theme.Bright),
+                new("2.  Dort den Path-of-Building-Code kopieren", "", Theme.Bright),
+                new("3.  Hier Strg+V drücken und mit weiteren Charakteren wiederholen", "", Theme.Bright),
             ], "Je mehr Builds, desto besser zeigt sich, welche Stats am häufigsten sind. Ohne Builds geht es auch: Item im Spiel mit Strg+C kopieren und hier Strg+V drücken."));
         cards.AddRange(_builds.Select((b, i) => new ListCard($"{i + 1}. {b.Name}", [],
             string.Join(", ", b.Items.GroupBy(x => x.Item.Pool.Class).Select(g => g.Count() > 1 ? $"{g.Count()} × {g.Key}" : g.Key).Concat(b.Uniques.Select(u => u.Name))) + (b.Skipped > 0 ? $". Nicht lesbar: {b.Skipped}" : ""),
@@ -314,8 +317,8 @@ public class CraftingForm : Form
     /// <summary>Zeigt rechts nur das Item, das links gewählt ist.</summary>
     private void ShowChoice(InventoryView.Choice? choice, int position, int count) => _itemList.SetCards(
         choice is null ? []
-            : choice.Unique is { } unique ? [UniqueCard(unique), TradeButton("Auf der Handelsseite suchen", l => CraftingTrade.UniqueUrl(l, unique.Name, unique.Base))]
-            : [ClassCard(choice.Class!), TradeButton("Mit diesen Stats auf der Handelsseite suchen", l => ClassUrl(l, choice.Class!))],
+            : choice.Unique is { } unique ? [UniqueCard(unique), TradeButton("Auf der Handelsseite suchen", l => CraftingTrade.UniqueUrl(l, unique.Name, unique.Base)), .. JewelCards(unique), .. AnointCards(unique.Item.Class)]
+            : [ClassCard(choice.Class!), TradeButton("Mit diesen Stats auf der Handelsseite suchen", l => ClassUrl(l, choice.Class!)), .. AnointCards(choice.Class!)],
         choice is null ? "Klicke links ein Item an, dann stehen hier seine Stats."
             : count > 1 ? $"Item {position} von {count} auf diesem Platz. Klicke den Platz noch einmal an, um das nächste zu sehen." : "");
 
@@ -327,25 +330,68 @@ public class CraftingForm : Form
         return CraftingTrade.ItemUrl(league, kind, CraftingReference.Choose(CraftingReference.Stats(items.Select(r => r.Item), pool), pool), true);
     }
 
-    private CrimsonButton TradeButton(string text, Func<string, string> url)
+    private AccentButton TradeButton(string text, Func<string, string> url)
     {
-        var button = new CrimsonButton { Text = text, Height = LogicalToDeviceUnits(42), Font = Theme.Ui(10) };
-        button.Click += (_, _) =>
-        {
-            if (League is not { } league)
-            {
-                Tell("Die Liga ist noch nicht geladen. " + (_priceError.Length > 0 ? "Die Handelsdaten sind gerade nicht erreichbar." : "Versuche es in ein paar Sekunden noch einmal."));
-                return;
-            }
-            try { CraftingTrade.Open(url(league.League)); }
-            catch (Win32Exception e) { Tell($"Der Browser lässt sich nicht öffnen: {e.Message}"); }
-        };
+        var button = new AccentButton { Text = text, Height = LogicalToDeviceUnits(42), Font = Theme.Ui(10) };
+        button.Click += (_, _) => OpenTrade(url);
         return button;
     }
 
+    private void OpenTrade(Func<string, string> url)
+    {
+        if (League is not { } league)
+        {
+            Tell("Die Liga ist noch nicht geladen. " + (_priceError.Length > 0 ? "Die Handelsdaten sind gerade nicht erreichbar." : "Versuche es in ein paar Sekunden noch einmal."));
+            return;
+        }
+        try { CraftingTrade.Open(url(league.League)); }
+        catch (Win32Exception e) { Tell($"Der Browser lässt sich nicht öffnen: {e.Message}"); }
+    }
+
+    private IEnumerable<UniqueCopy> Copies(UniqueUse unique) =>
+        _builds.SelectMany(b => b.Copies).Where(c => c.Name == unique.Name && c.OffHand == unique.OffHand);
+
+    /// <summary>Bei Juwelen je Modifier-Kombination eine Karte, die genau danach sucht.</summary>
+    private IEnumerable<Control> JewelCards(UniqueUse unique)
+    {
+        if (unique.Item.Class != "Jewels") return [];
+        return Copies(unique).Where(c => c.Mods.Count > 0).GroupBy(c => string.Join("\n", c.Mods.Order()))
+            .OrderByDescending(g => g.Count()).Select((same, index) =>
+            {
+                var (filters, unknown) = TradeStats.Match(same.First().Mods);
+                var footer = $"{same.Count()} × in deinen Builds. " + (filters.Count == 0
+                    ? "Diese Modifier kennt die Suche nicht."
+                    : "Anklicken: mit diesen Modifiern auf der Handelsseite suchen." + (unknown.Count > 0 ? $" Ohne Filter: {string.Join("; ", unknown)}" : ""));
+                Action? search = filters.Count == 0 ? null : () => OpenTrade(l => CraftingTrade.UniqueUrl(l, unique.Name, unique.Base, filters));
+                return (Control)new ListCard($"Variante {index + 1}", [.. same.First().Mods.Select(m => new ListCard.Row(m, "", Theme.Text))], footer, search);
+            }).ToList();
+    }
+
+    /// <summary>Die Anointments aller Vorbilder auf diesem Platz mit ihren Zutaten, die häufigsten zuerst.</summary>
+    private IEnumerable<Control> AnointCards(string kind) =>
+        _builds.SelectMany(b => b.Anoints).Where(a => a.Class == kind).GroupBy(a => a.Passive)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+            .Select(same =>
+            {
+                var passive = Anoints.Find(same.Key);
+                List<ListCard.Row> rows = passive is null
+                    ? [new("Kein Rezept bekannt", "", Theme.Muted)]
+                    : [new(string.Join("  +  ", passive.Recipe), "", Theme.Accent), .. passive.Stats.Select(s => new ListCard.Row(s, "", Theme.Text))];
+                return (Control)new ListCard($"Anointment: {same.Key}", rows, $"{same.Count()} × in deinen Builds. Zutaten sind Delirium-Flüssigkeiten.");
+            }).ToList();
+
     private ListCard UniqueCard(UniqueUse unique)
     {
-        var card = new ListCard(unique.Name, [new($"In {unique.Count} von {_builds.Count} Builds", "", CraftingTheme.Unique)], "Unikat, nicht craftbar") { WithPicture = true };
+        List<ListCard.Row> rows = [new($"In {unique.Count} von {_builds.Count} Builds", "", CraftingTheme.Unique)];
+        var socketed = Copies(unique).Where(c => c.Runes.Count > 0)
+            .GroupBy(c => string.Join(", ", c.Runes.GroupBy(r => r).Select(r => r.Count() > 1 ? $"{r.Count()} × {r.Key}" : r.Key)))
+            .OrderByDescending(g => g.Count()).ToList();
+        if (socketed.Count > 0)
+        {
+            rows.Add(new("Eingesockelt", "", Theme.Muted));
+            rows.AddRange(socketed.Select(g => new ListCard.Row(g.Key, $"{g.Count()} ×", Theme.Text)));
+        }
+        var card = new ListCard(unique.Name, rows, "Unikat, nicht craftbar") { WithPicture = true };
         ShowPicture();
         return card;
 
@@ -362,7 +408,7 @@ public class CraftingForm : Form
         var pool = _data.Parse(BaseText(MostCommonBase(items), items)).Item!.Pool;
         return new ListCard($"{kind} ({items.Count})",
             [.. CraftingReference.Stats(items.Select(r => r.Item), pool).Take(10).Select(s =>
-                new ListCard.Row($"{(s.Target.IsPrefix ? "Präfix" : "Suffix")} {s.Target.Family.Name}", $"{s.Count} von {items.Count}", CraftingTheme.Text))],
+                new ListCard.Row($"{(s.Target.IsPrefix ? "Präfix" : "Suffix")} {s.Target.Family.Name}", $"{s.Count} von {items.Count}", Theme.Text))],
             "Anklicken zeigt den Crafting-Plan mit den häufigsten Stats.", () => UseClass(kind));
     }
 
@@ -419,8 +465,8 @@ public class CraftingForm : Form
         {
             CraftingTheme.Prepare(e.Graphics);
             using var font = CraftingTheme.Heading(12);
-            using var gold = new SolidBrush(CraftingTheme.Gold);
-            using var pen = new Pen(CraftingTheme.DarkBronze);
+            using var gold = new SolidBrush(Theme.Bright);
+            using var pen = new Pen(Theme.Border);
             e.Graphics.DrawString(Text, font, gold, -3, 0);
             e.Graphics.DrawLine(pen, 0, Height - 4, Width, Height - 4);
         }
@@ -525,7 +571,7 @@ public class CraftingForm : Form
         return new($"{_chosen[0].Item.Pool.Class} aus deinen Builds",
             [.. stats.Take(12).Select(s => new ListCard.Row($"{(s.Target.IsPrefix ? "Präfix" : "Suffix")} {s.Target.Text}",
                 $"{s.Count} von {_chosen.Count}", Targets().Exists(t => t.Family.Name == s.Target.Family.Name && t.IsPrefix == s.Target.IsPrefix)
-                    ? CraftingTheme.Green : CraftingTheme.Text))],
+                    ? CraftingTheme.Green : Theme.Text))],
             "Grün steht im Plan. Es fehlen Stats, die diese Basis nicht haben kann oder die es nur auf Knochen gibt. Angegeben ist jeweils die mittlere Stufe.");
     }
 
@@ -728,7 +774,7 @@ public class CraftingForm : Form
             .. judged.OrderBy(j => j.Verdict).ThenByDescending(j => j.Mod.IsPrefix).Select(j => new ListCard.Row(
                 $"{(j.Mod.IsPrefix ? "Präfix" : "Suffix")} {(j.Mod.Hidden ? "noch verborgen" : j.Mod.Text)}{(j.Mod.Fractured ? " (gesperrt)" : "")}",
                 j.Verdict switch { ModVerdict.Wanted => "passt", ModVerdict.Placeholder => "Platzhalter, stört nicht", _ => "muss weg" },
-                j.Verdict switch { ModVerdict.Wanted => CraftingTheme.Green, ModVerdict.Placeholder => CraftingTheme.Text, _ => CraftingTheme.BrightRed })),
+                j.Verdict switch { ModVerdict.Wanted => CraftingTheme.Green, ModVerdict.Placeholder => Theme.Text, _ => CraftingTheme.BrightRed })),
         ], "");
 
     private ListCard? Shopping(List<CraftStep> steps)
@@ -738,14 +784,14 @@ public class CraftingForm : Form
         if (lines.Count == 0) return null;
         var rows = lines.OrderByDescending(l => l.Price * l.Count ?? 0).Select(l => new ListCard.Row(
             $"{(l.UpTo ? "bis zu " : "")}{l.Count} × {l.Name}", league is null ? "" : l.Price is { } p ? CraftingPrices.Format(p * l.Count, league, _store.PriceUnit) : "kein Preis",
-            CraftingTheme.Text)).ToList();
+            Theme.Text)).ToList();
         if (league is not null)
         {
             var total = lines.Sum(l => l.Price * l.Count ?? 0);
             var divine = league.InExalted.GetValueOrDefault("Divine Orb");
-            rows.Add(new("Zusammen etwa", CraftingPrices.Format(total, league, _store.PriceUnit), CraftingTheme.Gold));
+            rows.Add(new("Zusammen etwa", CraftingPrices.Format(total, league, _store.PriceUnit), Theme.Accent));
             if (_store.PriceUnit != PriceUnit.Divine && divine > 0 && total >= divine)
-                rows.Add(new("", CraftingPrices.Format(total, league, PriceUnit.Divine), CraftingTheme.Gold));
+                rows.Add(new("", CraftingPrices.Format(total, league, PriceUnit.Divine), Theme.Accent));
         }
         return new("Einkaufsliste", rows, "Für einen Durchlauf ohne Fehlversuch, ohne die Basis. In der Praxis brauchst du von den zufälligen Schritten deutlich mehr. "
             + (league is not null ? $"Durchschnitt der Währungsbörse, Liga {league.League}, Stand {_pricesFor.ToLocalTime():HH:mm} Uhr, ohne Gewähr. {_priceError}"

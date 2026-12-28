@@ -23,6 +23,7 @@ public class TrayApp : ApplicationContext
 
     public TrayApp()
     {
+        Theme.Apply(_settings.Design);
         _icon = new NotifyIcon
         {
             Icon = Theme.AppIcon(SystemInformation.SmallIconSize),
@@ -255,8 +256,9 @@ public class TrayApp : ApplicationContext
     {
         if (_crafting is null)
         {
+            Theme.Apply(_settings.Design);
             _crafting = new CraftingForm();
-            _crafting.FormClosed += (_, _) => _crafting = null;
+            _crafting.FormClosed += (_, _) => { _crafting = null; Theme.Apply(_settings.Design); };
             _crafting.Show();
         }
         _crafting.Activate();
@@ -267,6 +269,8 @@ public class TrayApp : ApplicationContext
         if (_settingsOpen) return;
         _settingsOpen = true;
         using (var form = new SettingsForm(_settings)) form.ShowDialog();
+        // Ein offenes Crafting-Fenster behält sein Design bis zum Schließen, sonst wäre es halb umgefärbt.
+        if (_crafting is null) Theme.Apply(_settings.Design);
         _settingsOpen = false;
     }
 

@@ -8,6 +8,7 @@ public class Settings
     public const string DiscordAppId = "1585255498872135722";
 
     public string AccountName { get; set; } = "";
+    public Design Design { get; set; } = Design.Graphit;
     public bool ExitWithDiscord { get; set; } = true;
     public bool ShowArea { get; set; } = true;
     public bool ShowDeaths { get; set; } = true;

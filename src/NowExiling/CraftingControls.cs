@@ -5,69 +5,31 @@ using System.Runtime.InteropServices;
 
 namespace NowExiling;
 
-/// <summary>Farben und Schrift des Crafting-Fensters, angelehnt an pathofexile2.com.</summary>
+/// <summary>Schrift und Zeichenhilfen des Crafting-Fensters.</summary>
 internal static class CraftingTheme
 {
-    public static readonly Color Background = Color.FromArgb(6, 6, 6);
-    public static readonly Color Card = Color.FromArgb(17, 15, 13);
-    public static readonly Color CardHover = Color.FromArgb(25, 22, 18);
-    public static readonly Color Bronze = Color.FromArgb(131, 112, 83);
-    public static readonly Color DarkBronze = Color.FromArgb(66, 54, 38);
-    public static readonly Color Gold = Color.FromArgb(218, 193, 142);
-    public static readonly Color Cream = Color.FromArgb(241, 228, 194);
-    public static readonly Color Text = Color.FromArgb(182, 182, 182);
-    public static readonly Color Muted = Color.FromArgb(140, 140, 140);
-    public static readonly Color Red = Color.FromArgb(122, 12, 20);
-    public static readonly Color BrightRed = Color.FromArgb(226, 96, 88);
+    public static Color BrightRed => Theme.IsDark ? Color.FromArgb(226, 96, 88) : Color.FromArgb(198, 40, 40);
     /// <summary>Namen der Unikate, wie im Spiel.</summary>
-    public static readonly Color Unique = Color.FromArgb(205, 122, 62);
-    public static readonly Color Green = Color.FromArgb(142, 190, 122);
-    public static readonly Color DarkRed = Color.FromArgb(58, 5, 9);
+    public static Color Unique => Theme.IsDark ? Color.FromArgb(205, 122, 62) : Color.FromArgb(164, 84, 18);
+    public static Color Green => Theme.IsDark ? Color.FromArgb(142, 190, 122) : Color.FromArgb(46, 125, 50);
 
-    private static readonly PrivateFontCollection Fonts = LoadFonts();
-
-    /// <summary>Cinzel, die Überschriftenschrift der Seite. Nur mit Graphics.DrawString benutzbar.</summary>
-    public static Font Heading(float size) => new(Fonts.Families[0], size, FontStyle.Regular);
-
-    private static PrivateFontCollection LoadFonts()
-    {
-        using var stream = typeof(CraftingTheme).Assembly.GetManifestResourceStream("Cinzel.ttf")!;
-        var bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        // Der Speicher muss so lange bestehen wie die Schrift, hier also bis zum Programmende.
-        var memory = Marshal.AllocCoTaskMem(bytes.Length);
-        Marshal.Copy(bytes, 0, memory, bytes.Length);
-        var fonts = new PrivateFontCollection();
-        fonts.AddMemoryFont(memory, bytes.Length);
-        return fonts;
-    }
-
+    public static Font Heading(float size) => new("Segoe UI Semibold", size);
     public static void Prepare(Graphics g)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
     }
 
-    /// <summary>Doppelter Rahmen wie bei den Kästen der Seite.</summary>
-    public static void Frame(Graphics g, Rectangle r, Color color)
+    /// <summary>Flache, abgerundete Fläche, auf Wunsch mit feinem Rand.</summary>
+    public static void Card(Graphics g, Rectangle r, Color fill, Color? edge = null)
     {
-        using var outer = new Pen(Color.FromArgb(color.A / 2, color));
-        using var inner = new Pen(color);
-        g.DrawRectangle(outer, r.X, r.Y, r.Width - 1, r.Height - 1);
-        g.DrawRectangle(inner, r.X + 2, r.Y + 2, r.Width - 5, r.Height - 5);
+        using var path = Shapes.Rounded(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1.5f, r.Height - 1.5f), 10);
+        using var brush = new SolidBrush(fill);
+        g.FillPath(brush, path);
+        if (edge is not { } color) return;
+        using var pen = new Pen(color);
+        g.DrawPath(pen, path);
     }
-
-    /// <summary>Raute mit Linien, trennt Überschrift und Inhalt.</summary>
-    public static void Ornament(Graphics g, float x, float y, float width, float size)
-    {
-        using var pen = new Pen(Bronze);
-        using var brush = new SolidBrush(Gold);
-        var center = x + width / 2;
-        g.DrawLine(pen, x, y, center - 2 * size, y);
-        g.DrawLine(pen, center + 2 * size, y, x + width, y);
-        g.FillPolygon(brush, new PointF[] { new(center - size, y), new(center, y - size), new(center + size, y), new(center, y + size) });
-    }
-
     /// <summary>Zeichnet ein Bild unverzerrt und mittig in die Fläche.</summary>
     public static void Fit(Graphics g, Image image, Rectangle area)
     {
@@ -82,7 +44,7 @@ internal static class CraftingTheme
 
     /// <summary>Dunkle Bildlaufleisten, soweit Windows sie anbietet.</summary>
     public static void DarkScrollBars(Control control) =>
-        control.HandleCreated += (_, _) => SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
+        control.HandleCreated += (_, _) => { if (Theme.IsDark) SetWindowTheme(control.Handle, "DarkMode_Explorer", null); };
 }
 
 /// <summary>Kopfzeile mit Titel, Verzierung und dem Knopf für die Corruption.</summary>
@@ -114,69 +76,31 @@ internal sealed class CraftingHeader : Control, ISpared
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.Clear(Theme.Background);
         CraftingTheme.Prepare(g);
-        using var back = new LinearGradientBrush(new Rectangle(0, 0, Math.Max(1, Width), Height + 1), Color.FromArgb(24, 29, 40), CraftingTheme.Background, 90f);
-        g.FillRectangle(back, ClientRectangle);
         using var font = CraftingTheme.Heading(20);
-        using var gold = new SolidBrush(CraftingTheme.Gold);
-        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        g.DrawString(Text, font, gold, new RectangleF(0, 0, Width, Height * 0.8f), center);
-        var width = Math.Min(Width * 0.6f, LogicalToDeviceUnits(460));
-        CraftingTheme.Ornament(g, (Width - width) / 2, Height * 0.84f, width, LogicalToDeviceUnits(4));
-    }
-}
-
-/// <summary>Roter Knopf mit spitzen Enden wie „Play For Free Now“.</summary>
-internal sealed class CrimsonButton : Button
-{
-    private bool _hover;
-
-    public CrimsonButton()
-    {
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        Cursor = Cursors.Hand;
-    }
-
-    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? CraftingTheme.Background);
-        CraftingTheme.Prepare(g);
-        float w = Width - 3, h = Height - 3, tip = Height / 3f;
-        using var path = new GraphicsPath();
-        path.AddPolygon(new PointF[] { new(1, 1 + h / 2), new(1 + tip, 1), new(1 + w - tip, 1), new(1 + w, 1 + h / 2), new(1 + w - tip, 1 + h), new(1 + tip, 1 + h) });
-        using var fill = new LinearGradientBrush(new Rectangle(0, 0, Math.Max(1, Width), Height + 1),
-            _hover ? Color.FromArgb(158, 20, 30) : CraftingTheme.Red, CraftingTheme.DarkRed, 90f);
-        g.FillPath(fill, path);
-        using var pen = new Pen(Focused || _hover ? CraftingTheme.Gold : CraftingTheme.Bronze, 1.5f);
-        g.DrawPath(pen, path);
-        using var font = CraftingTheme.Heading(Font.Size);
-        using var ink = new SolidBrush(CraftingTheme.Cream);
+        using var ink = new SolidBrush(Theme.Bright);
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(Text, font, ink, ClientRectangle, center);
     }
 }
-
 /// <summary>Auswahlfeld mit Liste zum Aufklappen, auf Wunsch mit Suche. Bleibt ohne Auswahl leer.</summary>
 internal sealed class PickField : Control
 {
     private readonly Form _popup = new()
     {
         FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, KeyPreview = true,
-        AutoScaleMode = AutoScaleMode.None, BackColor = CraftingTheme.Bronze, Padding = new Padding(1),
+        AutoScaleMode = AutoScaleMode.None, BackColor = Theme.Muted, Padding = new Padding(1),
     };
     private readonly TextBox _search = new()
     {
-        Dock = DockStyle.Top, BorderStyle = BorderStyle.FixedSingle, BackColor = CraftingTheme.Background, ForeColor = CraftingTheme.Cream,
+        Dock = DockStyle.Top, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Background, ForeColor = Theme.Bright,
         PlaceholderText = "Suchen, zum Beispiel life",
     };
     private readonly ListBox _list = new()
     {
         Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false,
-        BackColor = CraftingTheme.Card, ForeColor = CraftingTheme.Text,
+        BackColor = Theme.Panel, ForeColor = Theme.Text,
     };
     private readonly bool _searchable;
     private IReadOnlyList<string> _items = [];
@@ -309,17 +233,17 @@ internal sealed class PickField : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Enabled ? CraftingTheme.Card : CraftingTheme.Background);
+        g.Clear(Enabled ? Theme.Panel : Theme.Background);
         CraftingTheme.Prepare(g);
-        using var pen = new Pen(!Enabled ? Color.FromArgb(34, 30, 25) : Focused || _popup.Visible ? CraftingTheme.Gold : CraftingTheme.DarkBronze);
+        using var pen = new Pen(!Enabled ? Theme.Border : Focused || _popup.Visible ? Theme.Accent : Theme.Border);
         g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         int pad = LogicalToDeviceUnits(9), arrow = LogicalToDeviceUnits(4);
         var text = _selected >= 0 ? _items[_selected] : Placeholder;
         TextRenderer.DrawText(g, text, Font, new Rectangle(pad, 0, Width - 3 * pad - 2 * arrow, Height),
-            _selected >= 0 ? CraftingTheme.Cream : CraftingTheme.Muted,
+            _selected >= 0 ? Theme.Bright : Theme.Muted,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         if (!Enabled) return;
-        using var brush = new SolidBrush(CraftingTheme.Bronze);
+        using var brush = new SolidBrush(Theme.Muted);
         float x = Width - pad - arrow, y = Height / 2f;
         g.FillPolygon(brush, new PointF[] { new(x - arrow, y - arrow / 2f), new(x + arrow, y - arrow / 2f), new(x, y + arrow / 2f + 1) });
     }
@@ -328,11 +252,11 @@ internal sealed class PickField : Control
     {
         if (e.Index < 0) return;
         var active = (e.State & DrawItemState.Selected) != 0;
-        using var back = new SolidBrush(active ? CraftingTheme.DarkBronze : CraftingTheme.Card);
+        using var back = new SolidBrush(active ? Theme.Border : Theme.Panel);
         e.Graphics.FillRectangle(back, e.Bounds);
         var entry = (Entry)_list.Items[e.Index];
         TextRenderer.DrawText(e.Graphics, entry.Text, Font, Rectangle.Inflate(e.Bounds, -LogicalToDeviceUnits(8), 0),
-            entry.Index < 0 ? CraftingTheme.Muted : active ? CraftingTheme.Cream : CraftingTheme.Text,
+            entry.Index < 0 ? Theme.Muted : active ? Theme.Bright : Theme.Text,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
@@ -390,9 +314,9 @@ internal sealed class StepCard : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(_hover ? CraftingTheme.CardHover : CraftingTheme.Card);
+        g.Clear(Parent?.BackColor ?? Theme.Background);
         CraftingTheme.Prepare(g);
-        CraftingTheme.Frame(g, ClientRectangle, Focused ? CraftingTheme.Bronze : CraftingTheme.DarkBronze);
+        CraftingTheme.Card(g, ClientRectangle, _hover ? Theme.Hover : Theme.Panel, Focused ? Theme.Muted : Theme.Border);
         Render(g, Width, true);
     }
 
@@ -403,7 +327,7 @@ internal sealed class StepCard : Control
         int left = U(58), right = width - U(16), y = U(12);
         using var title = CraftingTheme.Heading(12.5f);
         using var small = Theme.Ui(9);
-        using var gold = new SolidBrush(CraftingTheme.Gold);
+        using var gold = new SolidBrush(Theme.Bright);
 
         void Paragraph(string text, Font font, Color color, int gap)
         {
@@ -418,17 +342,16 @@ internal sealed class StepCard : Control
         {
             // Nummer in einer Raute.
             float c = U(30), r = U(17), my = y + title.Height / 2f;
-            var diamond = new PointF[] { new(c - r, my), new(c, my - r), new(c + r, my), new(c, my + r) };
-            using var fill = new SolidBrush(_step.Optional ? CraftingTheme.Background : CraftingTheme.DarkRed);
-            using var edge = new Pen(CraftingTheme.Bronze, 1.5f);
-            g.FillPolygon(fill, diamond);
-            g.DrawPolygon(edge, diamond);
+            var dot = new RectangleF(c - r, my - r, 2 * r, 2 * r);
+            using var fill = new SolidBrush(_step.Optional ? Theme.Background : Theme.Accent);
+            g.FillEllipse(fill, dot);
             using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             using var number = CraftingTheme.Heading(11);
-            g.DrawString(_mark, number, gold, new RectangleF(c - r, my - r, 2 * r, 2 * r + U(2)), center);
+            using var mark = new SolidBrush(_step.Optional ? Theme.Muted : Theme.OnAccent);
+            g.DrawString(_mark, number, mark, new RectangleF(c - r, my - r, 2 * r, 2 * r + U(2)), center);
             g.DrawString(_step.Currency, title, gold, left - U(3), y);
             if (_step.Optional)
-                TextRenderer.DrawText(g, "optional", small, new Rectangle(left, y, right - left, title.Height), CraftingTheme.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, "optional", small, new Rectangle(left, y, right - left, title.Height), Theme.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
         }
         y += title.Height + U(2);
 
@@ -444,11 +367,11 @@ internal sealed class StepCard : Control
                 if (draw)
                 {
                     using var path = Shapes.Rounded(new RectangleF(x, y, w, height), U(3));
-                    using var back = new SolidBrush(Color.FromArgb(30, 36, 50));
-                    using var line = new Pen(Color.FromArgb(74, 88, 116));
+                    using var back = new SolidBrush(Theme.Hover);
+                    using var line = new Pen(Theme.Border);
                     g.FillPath(back, path);
                     g.DrawPath(line, path);
-                    TextRenderer.DrawText(g, omen, small, new Rectangle(x, y, w, height), Color.FromArgb(178, 194, 224),
+                    TextRenderer.DrawText(g, omen, small, new Rectangle(x, y, w, height), Theme.Text,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 }
                 x += w + U(6);
@@ -456,12 +379,12 @@ internal sealed class StepCard : Control
             y += height + U(2);
         }
 
-        Paragraph(_step.Goal, Font, CraftingTheme.Cream, U(4));
-        Paragraph(_step.Note, small, CraftingTheme.Text, U(3));
+        Paragraph(_step.Goal, Font, Theme.Bright, U(4));
+        Paragraph(_step.Note, small, Theme.Text, U(3));
         if (_step.OnMiss.Length > 0)
         {
-            Paragraph(_open ? "–  Falls es danebengeht" : "+  Falls es danebengeht", small, CraftingTheme.Bronze, U(6));
-            if (_open) Paragraph(_step.OnMiss, small, CraftingTheme.Text, U(2));
+            Paragraph(_open ? "–  Falls es danebengeht" : "+  Falls es danebengeht", small, Theme.Muted, U(6));
+            if (_open) Paragraph(_step.OnMiss, small, Theme.Text, U(2));
         }
         return y + U(12);
     }
@@ -511,12 +434,13 @@ internal sealed class ListCard : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        e.Graphics.Clear(_hover && _action is not null ? CraftingTheme.CardHover : CraftingTheme.Card);
+        e.Graphics.Clear(Parent?.BackColor ?? Theme.Background);
         CraftingTheme.Prepare(e.Graphics);
-        CraftingTheme.Frame(e.Graphics, ClientRectangle, Focused || _hover && _action is not null ? CraftingTheme.Bronze : CraftingTheme.DarkBronze);
+        CraftingTheme.Card(e.Graphics, ClientRectangle, _hover && _action is not null ? Theme.Hover : Theme.Panel,
+            Focused || _hover && _action is not null ? Theme.Muted : Theme.Border);
         Render(e.Graphics, Width, true);
         if (_remove is not null)
-            TextRenderer.DrawText(e.Graphics, "Entfernen", Font, RemoveArea, _hover ? CraftingTheme.Gold : CraftingTheme.Bronze, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, "Entfernen", Font, RemoveArea, _hover ? Theme.Accent : Theme.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
     private Rectangle RemoveArea => new(Width - LogicalToDeviceUnits(128), LogicalToDeviceUnits(6), LogicalToDeviceUnits(110), LogicalToDeviceUnits(30));
@@ -553,15 +477,17 @@ internal sealed class ListCard : Control
         int left = U(WithPicture ? 100 : 18), right = width - U(18), y = U(12), column = Math.Min(U(170), (right - left) / 3);
         using var title = CraftingTheme.Heading(12.5f);
         using var small = Theme.Ui(9);
-        using var gold = new SolidBrush(CraftingTheme.Gold);
+        using var gold = new SolidBrush(Theme.Bright);
         if (draw) g.DrawString(Text, title, gold, left - U(3), y);
         y += title.Height + U(6);
         foreach (var row in _rows)
         {
-            var height = TextRenderer.MeasureText(g, row.Left, Font, new Size(right - left - column, int.MaxValue), Wrap).Height;
+            // Ohne Angabe rechts darf der Text die ganze Breite nutzen.
+            var space = row.Right.Length == 0 ? right - left : right - left - column;
+            var height = TextRenderer.MeasureText(g, row.Left, Font, new Size(space, int.MaxValue), Wrap).Height;
             if (draw)
             {
-                TextRenderer.DrawText(g, row.Left, Font, new Rectangle(left, y, right - left - column, height), row.Color, Wrap);
+                TextRenderer.DrawText(g, row.Left, Font, new Rectangle(left, y, space, height), row.Color, Wrap);
                 TextRenderer.DrawText(g, row.Right, Font, new Rectangle(right - column, y, column, height), row.Color, TextFormatFlags.Right | TextFormatFlags.NoPrefix);
             }
             y += height + U(3);
@@ -569,7 +495,7 @@ internal sealed class ListCard : Control
         if (_footer.Length > 0)
         {
             var height = TextRenderer.MeasureText(g, _footer, small, new Size(right - left, int.MaxValue), Wrap).Height;
-            if (draw) TextRenderer.DrawText(g, _footer, small, new Rectangle(left, y + U(4), right - left, height), CraftingTheme.Muted, Wrap);
+            if (draw) TextRenderer.DrawText(g, _footer, small, new Rectangle(left, y + U(4), right - left, height), Theme.Muted, Wrap);
             y += height + U(4);
         }
         y += U(10);
@@ -584,7 +510,7 @@ internal sealed class CardList : Panel
 {
     public CardList()
     {
-        (Dock, AutoScroll, BackColor) = (DockStyle.Fill, true, CraftingTheme.Background);
+        (Dock, AutoScroll, BackColor) = (DockStyle.Fill, true, Theme.Background);
         CraftingTheme.DarkScrollBars(this);
     }
 
@@ -598,7 +524,7 @@ internal sealed class CardList : Panel
             if (card is StepCard step) step.HeightChanged += Arrange;
             Controls.Add(card);
         }
-        if (footer.Length > 0) Controls.Add(new Label { Text = footer, Font = Theme.Ui(9), ForeColor = CraftingTheme.Muted });
+        if (footer.Length > 0) Controls.Add(new Label { Text = footer, Font = Theme.Ui(9), ForeColor = Theme.Muted });
         ResumeLayout();
         Arrange();
     }
@@ -674,15 +600,15 @@ internal sealed class StageBar : Control, ISpared
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(CraftingTheme.Background);
+        g.Clear(Theme.Background);
         CraftingTheme.Prepare(g);
         using var font = CraftingTheme.Heading(12);
         using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         for (var i = 0; i < _stages.Length; i++)
         {
             var area = new Rectangle(Width * i / _stages.Length, 0, Width / _stages.Length, Height - 2);
-            using var ink = new SolidBrush(i == _current ? CraftingTheme.Cream : CanOpen(i) ? CraftingTheme.Bronze : Color.FromArgb(74, 68, 60));
-            using var line = new Pen(i == _current ? CraftingTheme.Gold : CraftingTheme.DarkBronze, i == _current ? 2 : 1);
+            using var ink = new SolidBrush(i == _current ? Theme.Bright : CanOpen(i) ? Theme.Muted : Theme.Faint);
+            using var line = new Pen(i == _current ? Theme.Accent : Theme.Border, i == _current ? 2 : 1);
             g.DrawString($"{i + 1}  {_stages[i]}", font, ink, area, center);
             g.DrawLine(line, area.Left + (Focused && i == _current ? 0 : LogicalToDeviceUnits(12)), Height - 3, area.Right - LogicalToDeviceUnits(12), Height - 3);
         }

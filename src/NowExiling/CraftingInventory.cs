@@ -179,7 +179,7 @@ internal sealed class InventoryView : Control, ISpared
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(CraftingTheme.Background);
+        g.Clear(Theme.Background);
         CraftingTheme.Prepare(g);
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         using var small = Theme.Ui(9);
@@ -190,12 +190,11 @@ internal sealed class InventoryView : Control, ISpared
             var choice = filled ? choices[_shown[i]] : null;
             var area = Rectangle.Round(AreaOf(i));
             var active = filled && (i == _hover || i == _selected);
-            using var back = new SolidBrush(active ? CraftingTheme.CardHover : filled ? CraftingTheme.Card : CraftingTheme.Background);
-            g.FillRectangle(back, area);
-            CraftingTheme.Frame(g, area, active ? CraftingTheme.Gold : filled ? CraftingTheme.Bronze : Color.FromArgb(38, 33, 26));
+            using var back = new SolidBrush(active ? Theme.Hover : filled ? Theme.Panel : Theme.Background);
+            CraftingTheme.Card(g, area, back.Color, active ? Theme.Accent : filled ? Theme.Faint : Theme.Border);
 
             var labels = Rectangle.Inflate(area, -LogicalToDeviceUnits(5), -LogicalToDeviceUnits(3));
-            var labelColor = active ? CraftingTheme.Cream : CraftingTheme.Bronze;
+            var labelColor = active ? Theme.Bright : Theme.Muted;
             if (choice is not null) TextRenderer.DrawText(g, $"{choice.Count}×", small, labels, labelColor, TextFormatFlags.Right | TextFormatFlags.Bottom);
             if (choices.Count > 1) TextRenderer.DrawText(g, $"{_shown[i] + 1}/{choices.Count}", small, labels, labelColor, TextFormatFlags.Left | TextFormatFlags.Bottom);
 
@@ -213,7 +212,7 @@ internal sealed class InventoryView : Control, ISpared
 
             var size = (int)(Math.Min(area.Width, area.Height) * 0.72f);
             var target = new Rectangle(area.X + (area.Width - size) / 2, area.Y + (area.Height - size) / 2, size, size);
-            var color = active ? CraftingTheme.Cream : filled ? CraftingTheme.Gold : Color.FromArgb(46, 41, 34);
+            var color = active ? Theme.Bright : filled ? Theme.Bright : Theme.Faint;
             using var tint = new ImageAttributes();
             tint.SetColorMatrix(new ColorMatrix { Matrix00 = color.R / 255f, Matrix11 = color.G / 255f, Matrix22 = color.B / 255f });
             var icon = Icon(choice?.Class ?? choice?.Unique?.Item.Class ?? Slots[i].Classes[0]);

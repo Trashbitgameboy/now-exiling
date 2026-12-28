@@ -405,7 +405,7 @@ internal sealed class CorruptionButton : CheckBox
                 last = point;
             }
         }
-        using var rim = new Pen(_hover || Focused && ShowFocusCues ? Theme.Light : Theme.Gold, size / 26);
+        using var rim = new Pen(_hover || Focused && ShowFocusCues ? Theme.Bright : Theme.Accent, size / 26);
         g.DrawEllipse(rim, orb);
     }
 }

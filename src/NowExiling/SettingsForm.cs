@@ -1,8 +1,6 @@
-using System.Runtime.InteropServices;
-
 namespace NowExiling;
 
-public class SettingsForm : Form
+public class SettingsForm : CaptionlessForm
 {
     private const int ContentWidth = 320;
 
@@ -15,6 +13,8 @@ public class SettingsForm : Form
     private readonly ToggleSwitch _bugReports = Toggle("Bei /bug das Forum öffnen");
     private readonly InputField _imgBbKey = new() { Size = new Size(ContentWidth, 36), Margin = Padding.Empty };
 
+    private readonly PickField _design = new(false) { Size = new Size(ContentWidth, 36), Margin = Padding.Empty };
+
     private static ToggleSwitch Toggle(string text, int top = 12) => new()
     {
         Text = text, Size = new Size(ContentWidth, 28), Margin = new Padding(0, top, 0, 0),
@@ -24,7 +24,7 @@ public class SettingsForm : Form
     {
         Text = "now-exiling";
         Icon = Theme.AppIcon(new Size(32, 32));
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.None;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96, 96);
@@ -37,6 +37,8 @@ public class SettingsForm : Form
 
         _account.Box.Text = settings.AccountName;
         _account.Box.PlaceholderText = "Name#1234";
+        Theme.WindowFrame(this);
+        _design.SetItems(Enum.GetNames<Design>(), Enum.IsDefined(settings.Design) ? (int)settings.Design : 0);
         _showArea.Checked = settings.ShowArea;
         _showDeaths.Checked = settings.ShowDeaths;
         _autostart.Checked = Autostart.Enabled;
@@ -92,13 +94,20 @@ public class SettingsForm : Form
             Text = "ImgBB-Schlüssel für Screenshots", AutoSize = true, Margin = new Padding(0, 16, 0, 6),
         });
         layout.Controls.Add(_imgBbKey);
+        layout.Controls.Add(new Label { Text = "Design", AutoSize = true, Margin = new Padding(0, 16, 0, 6) });
+        layout.Controls.Add(_design);
         layout.Controls.Add(ok);
-        Controls.Add(layout);
+        var window = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, BackColor = Theme.Background };
+        window.Controls.Add(new TitleBar(this) { Width = ContentWidth });
+        layout.Margin = Padding.Empty;
+        window.Controls.Add(layout);
+        Controls.Add(window);
         Corruption.Attach(this);
 
         FormClosed += (_, _) =>
         {
             if (DialogResult != DialogResult.OK) return;
+            settings.Design = (Design)_design.SelectedIndex;
             settings.AccountName = _account.Box.Text.Trim();
             settings.ShowArea = _showArea.Checked;
             settings.ShowDeaths = _showDeaths.Checked;
@@ -109,15 +118,5 @@ public class SettingsForm : Form
             settings.ImgBbKey = _imgBbKey.Box.Text.Trim();
             settings.Save();
         };
-    }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        var dark = 1; // dunkle Titelleiste; ältere Windows-Versionen ignorieren das
-        DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
     }
 }

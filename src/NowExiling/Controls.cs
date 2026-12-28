@@ -38,14 +38,14 @@ internal sealed class ToggleSwitch : CheckBox
         TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, (int)track.Left - 8, Height), ForeColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         using var path = Shapes.Rounded(track, h / 2);
-        using var fill = new SolidBrush(Checked ? Theme.Gold : Theme.Border);
+        using var fill = new SolidBrush(Checked ? Theme.Accent : Theme.Border);
         g.FillPath(fill, path);
         var knob = h - 6;
-        using var dot = new SolidBrush(Checked ? Theme.Background : Theme.Text);
+        using var dot = new SolidBrush(Checked ? Theme.OnAccent : Theme.Muted);
         g.FillEllipse(dot, Checked ? track.Right - knob - 3 : track.Left + 3, track.Top + 3, knob, knob);
         if (Focused && ShowFocusCues)
         {
-            using var pen = new Pen(Theme.Light);
+            using var pen = new Pen(Theme.Bright);
             g.DrawPath(pen, path);
         }
     }
@@ -55,6 +55,10 @@ internal sealed class ToggleSwitch : CheckBox
 internal sealed class AccentButton : Button
 {
     private bool _hover;
+
+    /// <summary>Zurückhaltend gefüllt, für Knöpfe neben der Hauptaktion.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Secondary { get; init; }
 
     public AccentButton()
     {
@@ -70,10 +74,10 @@ internal sealed class AccentButton : Button
         var g = e.Graphics;
         g.Clear(Parent?.BackColor ?? Theme.Background);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = Shapes.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Height / 6f);
-        using var fill = new SolidBrush(_hover ? Theme.Light : Theme.Gold);
+        using var path = Shapes.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Math.Min(Height / 4f, LogicalToDeviceUnits(10)));
+        using var fill = new SolidBrush(Secondary ? (_hover ? Theme.Hover : Theme.Panel) : _hover ? Theme.AccentHover : Theme.Accent);
         g.FillPath(fill, path);
-        TextRenderer.DrawText(g, Text, Font, ClientRectangle, Theme.Background,
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, Secondary ? Theme.Bright : Theme.OnAccent,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(ClientRectangle, -4, -4));
     }
@@ -109,7 +113,7 @@ internal sealed class InputField : Panel
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using var pen = new Pen(Box.Focused ? Theme.Gold : Theme.Border);
+        using var pen = new Pen(Box.Focused ? Theme.Accent : Theme.Border);
         e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
     }
 }
