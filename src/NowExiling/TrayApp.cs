@@ -19,11 +19,6 @@ public class TrayApp : ApplicationContext
     private readonly ClipboardWatcher _clipboard = new();
     private readonly HashSet<string> _uploaded = [];
     private string? _lastBugId;
-    private readonly HotKey _expeditionKey = new(Keys.F9), _placedKey = new(Keys.F10), _endKey = new(Keys.F11);
-    private bool _keyWarned;
-    private ExpeditionForm? _expedition;
-    private RouteTracker? _tracker;
-    private RouteOverlay? _overlay;
     private CraftingForm? _crafting;
 
     public TrayApp()
@@ -41,9 +36,6 @@ public class TrayApp : ApplicationContext
         Autostart.Refresh();
         Updater.DeleteOldVersion(Environment.ProcessPath!);
         _clipboard.Changed += OnClipboardChanged;
-        _expeditionKey.Pressed += OnExpeditionKey;
-        _placedKey.Pressed += () => { _tracker?.Advance(); _overlay?.ShowState(""); };
-        _endKey.Pressed += CloseOverlay;
         _timer.Tick += (_, _) => Update();
         _timer.Start();
         if (_settings.AccountName.Length == 0) OpenSettings();
@@ -59,14 +51,6 @@ public class TrayApp : ApplicationContext
         CheckForUpdate();
 
         var game = GameDetector.Find();
-        // Nur belegen, solange ein Spiel läuft, damit das Kürzel sonst anderen Programmen gehört.
-        if (_overlay is not null && (game is null || !_settings.ExpeditionHotKey)) CloseOverlay();
-        if (!_expeditionKey.SetActive(game is not null && _settings.ExpeditionHotKey) && !_keyWarned)
-        {
-            _keyWarned = true;
-            _icon.ShowBalloonTip(5000, "Expeditions-Route nicht verfügbar",
-                $"{HotKey.Name(Keys.F9)} ist schon von einem anderen Programm belegt.", ToolTipIcon.Warning);
-        }
         if (game is null)
         {
             _presence.Clear();
@@ -129,80 +113,6 @@ public class TrayApp : ApplicationContext
         Process.Start(new ProcessStartInfo(Environment.ProcessPath!, Updater.RestartArgument) { UseShellExecute = false });
         Exit();
     }
-
-    /// <summary>Ein Tastendruck, eine Aufnahme: öffnet die Planung oder prüft die laufende Route.</summary>
-    private void OnExpeditionKey()
-    {
-        if (GameDetector.FindForeground() is not { } game) return;
-        // Ältere Windows-Versionen können das Overlay nicht aus der Aufnahme heraushalten.
-        var hide = _overlay is { HiddenFromCapture: false };
-        if (hide) { _overlay!.Hide(); Thread.Sleep(50); }
-        var taken = ScreenCapture.TakeForegroundWindow();
-        if (hide) _overlay!.Show();
-        if (taken is not var (shot, bounds)) return;
-
-        var pixels = ScreenCapture.ToPixels(shot);
-        var settings = game.IsPoe2 ? _settings.Expedition2 : _settings.Expedition1;
-        if (ScreenCapture.IsBlack(pixels))
-        {
-            shot.Dispose();
-            _icon.ShowBalloonTip(5000, "Expeditions-Route", "Das Bild ist schwarz. Stelle das Spiel auf „Fenster-Vollbild“ um.",
-                ToolTipIcon.Warning);
-            return;
-        }
-        if (_overlay is not null)
-        {
-            shot.Dispose();
-            var result = _tracker!.Update(SymbolFinder.FindAll(pixels, settings.Symbols));
-            _overlay.ShowState(result switch
-            {
-                TrackResult.MapNotFound => "Karte nicht erkannt. Ist sie eingeblendet und gleich groß wie bei der Planung?",
-                TrackResult.Replanned => "Ladung liegt anders als geplant, Route neu berechnet",
-                TrackResult.Progress => "Gelegte Ladung erkannt",
-                _ when settings.Symbols.All(s => s.Kind != MarkKind.Placed) => "Symbol für gelegte Ladungen noch nicht gelernt",
-                _ => "Keine neue Ladung erkannt",
-            }, bounds);
-            return;
-        }
-
-        _expedition?.Close();
-        var window = GetForegroundWindow();
-        var form = _expedition = new ExpeditionForm(shot, pixels, game.IsPoe2, settings);
-        form.FormClosed += (_, _) =>
-        {
-            _expedition = null;
-            _settings.Save();
-            if (form.Accepted is not { } tracker) return;
-            ShowOverlay(tracker, bounds);
-            SetForegroundWindow(window);
-        };
-        form.Show();
-        form.Activate();
-    }
-
-    private void ShowOverlay(RouteTracker tracker, Rectangle bounds)
-    {
-        _tracker = tracker;
-        _overlay = new RouteOverlay(tracker, bounds);
-        _overlay.Show();
-        // Diese beiden sind nur belegt, solange das Overlay zu sehen ist.
-        if (!_placedKey.SetActive(true) | !_endKey.SetActive(true))
-            _overlay.ShowState("Ein Tastenkürzel ist von einem anderen Programm belegt");
-    }
-
-    private void CloseOverlay()
-    {
-        _placedKey.SetActive(false);
-        _endKey.SetActive(false);
-        _overlay?.Close();
-        (_overlay, _tracker) = (null, null);
-    }
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hwnd);
 
     private async void OnClipboardChanged()
     {
@@ -273,11 +183,6 @@ public class TrayApp : ApplicationContext
         AddGame(items, "Path of Exile 2", _settings.Poe2);
         AddGame(items, "Path of Exile", _settings.Poe1);
         items.Add(new ToolStripSeparator());
-        items.Add(new ToolStripMenuItem($"Expeditions-Route ({HotKey.Name(Keys.F9)})", null, (_, _) =>
-        {
-            _settings.ExpeditionHotKey = !_settings.ExpeditionHotKey;
-            _settings.Save();
-        }) { Checked = _settings.ExpeditionHotKey });
         items.Add("Crafting-Reihenfolge (PoE 2)…", null, (_, _) => OpenCrafting());
         items.Add("Einstellungen…", null, (_, _) => OpenSettings());
         items.Add("Beenden", null, (_, _) => Exit());
@@ -361,10 +266,7 @@ public class TrayApp : ApplicationContext
     {
         _timer.Stop();
         _clipboard.Dispose();
-        CloseOverlay();
-        _expedition?.Close();
         _crafting?.Close();
-        foreach (var key in new[] { _expeditionKey, _placedKey, _endKey }) key.Dispose();
         _presence.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
