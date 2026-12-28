@@ -19,6 +19,8 @@ internal static class CraftingTheme
     public static readonly Color Muted = Color.FromArgb(140, 140, 140);
     public static readonly Color Red = Color.FromArgb(122, 12, 20);
     public static readonly Color BrightRed = Color.FromArgb(226, 96, 88);
+    /// <summary>Namen der Unikate, wie im Spiel.</summary>
+    public static readonly Color Unique = Color.FromArgb(205, 122, 62);
     public static readonly Color Green = Color.FromArgb(142, 190, 122);
     public static readonly Color DarkRed = Color.FromArgb(58, 5, 9);
 
@@ -64,6 +66,15 @@ internal static class CraftingTheme
         g.DrawLine(pen, x, y, center - 2 * size, y);
         g.DrawLine(pen, center + 2 * size, y, x + width, y);
         g.FillPolygon(brush, new PointF[] { new(center - size, y), new(center, y - size), new(center + size, y), new(center, y + size) });
+    }
+
+    /// <summary>Zeichnet ein Bild unverzerrt und mittig in die Fläche.</summary>
+    public static void Fit(Graphics g, Image image, Rectangle area)
+    {
+        var scale = Math.Min((float)area.Width / image.Width, (float)area.Height / image.Height);
+        float w = image.Width * scale, h = image.Height * scale;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.DrawImage(image, area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
     }
 
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
@@ -446,6 +457,18 @@ internal sealed class ListCard : Control
     private readonly string _footer;
     private readonly Action? _action, _remove;
     private bool _hover;
+    private Bitmap? _picture;
+
+    /// <summary>Hält links Platz für ein Bild frei.</summary>
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool WithPicture { get; init; }
+
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Bitmap? Picture
+    {
+        get => _picture;
+        set { _picture = value; Invalidate(); }
+    }
 
     /// <param name="action">Macht die ganze Karte anklickbar.</param>
     /// <param name="remove">Zeigt oben rechts „Entfernen“.</param>
@@ -506,7 +529,7 @@ internal sealed class ListCard : Control
     private int Render(Graphics g, int width, bool draw)
     {
         int U(int v) => LogicalToDeviceUnits(v);
-        int left = U(18), right = width - U(18), y = U(12), column = Math.Min(U(170), (right - left) / 3);
+        int left = U(WithPicture ? 100 : 18), right = width - U(18), y = U(12), column = Math.Min(U(170), (right - left) / 3);
         using var title = CraftingTheme.Heading(12.5f);
         using var small = Theme.Ui(9);
         using var gold = new SolidBrush(CraftingTheme.Gold);
@@ -528,7 +551,10 @@ internal sealed class ListCard : Control
             if (draw) TextRenderer.DrawText(g, _footer, small, new Rectangle(left, y + U(4), right - left, height), CraftingTheme.Muted, Wrap);
             y += height + U(4);
         }
-        return y + U(10);
+        y += U(10);
+        if (!WithPicture) return y;
+        if (draw && _picture is not null) CraftingTheme.Fit(g, _picture, new Rectangle(U(14), U(10), U(74), Height - U(20)));
+        return Math.Max(y, U(96));
     }
 }
 

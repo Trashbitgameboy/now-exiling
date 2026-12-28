@@ -104,6 +104,15 @@ CURRENCY = re.compile(
     r"|Omen of (Light|Whittling|(Greater|Catalysing) Exaltation|(Sinistral|Dextral) \w+))")
 
 
+# Item-Art der Unikate und eine Art aus CLASSES, die denselben Platz im Inventar belegt. Charms und Flaschen haben eigene Plätze.
+UNIQUES = {
+    "Body Armour": "Body Armours", "Helmet": "Helmets", "Ring": "Rings", "Gloves": "Gloves", "Amulet": "Amulets", "Shield": "Tower Shields",
+    "Boots": "Boots", "Belt": "Belts", "Mace": "One Hand Maces", "Jewel": "Jewels", "Sword": "One Hand Swords", "Sceptre": "Sceptres",
+    "Bow": "Bows", "Staff": "Staves", "Charm": "Charms", "Wand": "Wands", "Spear": "Spears", "Quiver": "Quivers", "Crossbow": "Crossbows",
+    "Focii": "Foci", "Warstaff": "Quarterstaves", "Flask": "Flasks", "Talisman": "Talismans", "Dagger": "Daggers",
+}
+
+
 def load(name):
     if len(sys.argv) > 1:
         return json.loads((Path(sys.argv[1]) / f"{name}.json").read_text("utf-8"))
@@ -175,9 +184,13 @@ def main():
     print(f"{len(names)} Basen, {len(pools)} Pools, mehrdeutig: {ambiguous}, Essenzen ohne Treffer: {missing}")
     currency = {b["name"]: key for key, b in sorted(bases.items())
                 if key.startswith("Metadata/Items/Currency/") and CURRENCY.fullmatch(b["name"])}
+    uniques = {}
+    for item in load("uniques").values():
+        art = item["visual_identity"]["dds_file"].removesuffix(".dds")
+        uniques.setdefault(item["name"], {"Class": UNIQUES[item["item_class"]], "Art": art})
     TARGET.write_text(json.dumps(
         {"Pools": pools, "Bases": {n: sorted(names[n])[0] for n in sorted(names) if n not in ambiguous},
-         "Currency": currency},
+         "Currency": currency, "Uniques": dict(sorted(uniques.items()))},
         ensure_ascii=False, separators=(",", ":")), "utf-8")
 
 

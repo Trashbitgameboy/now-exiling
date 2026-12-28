@@ -382,11 +382,13 @@ public class CraftingTests
         Assert.True(File.Exists(path + ".defekt"));
     }
 
-    private static string Code(params string[] items)
+    private static string Code(params string[] items) => CodeWithSlots("", items);
+
+    private static string CodeWithSlots(string slots, params string[] items)
     {
         using var packed = new MemoryStream();
         using (var zip = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal, true))
-            zip.Write(Encoding.UTF8.GetBytes("<PathOfBuilding2><Build level=\"95\" className=\"Warrior\" ascendClassName=\"Smith of Kitava\"/><Items>" + string.Concat(items.Select((t, i) => $"<Item id=\"{i}\">\n{t}\n<ModRange id=\"1\" range=\"0.5\"/></Item>")) + "</Items></PathOfBuilding2>"));
+            zip.Write(Encoding.UTF8.GetBytes("<PathOfBuilding2><Build level=\"95\" className=\"Warrior\" ascendClassName=\"Smith of Kitava\"/><Items>" + string.Concat(items.Select((t, i) => $"<Item id=\"{i}\">\n{t}\n<ModRange id=\"1\" range=\"0.5\"/></Item>")) + slots + "</Items></PathOfBuilding2>"));
         return Convert.ToBase64String(packed.ToArray()).Replace('+', '-').Replace('/', '_');
     }
 
@@ -402,6 +404,7 @@ public class CraftingTests
         var build = CraftingReference.Read(code, Data).Build!;
         var items = build.Items;
         Assert.Equal(("Smith of Kitava, Level 95", 1, 0), (build.Name, items.Count, build.Skipped));
+        Assert.Equal([("Svalinn", true)], build.Uniques);
         Assert.Equal(("Doom Loop", "Sapphire Ring", 81), (items[0].Name, items[0].Item.Base, items[0].Item.Level));
         Assert.Equal(["+# to maximum Life", "+#% to Fire Resistance"], items[0].Item.Mods.Select(m => m.Family!.Name).Order());
         Assert.True(items[0].Item.Mods.Single(m => m.Family!.Group == "FireResistance").Desecrated);
@@ -436,7 +439,7 @@ public class CraftingTests
         Assert.False(CraftingReference.IsCode("https://poe.ninja/poe2/builds/x?class=Knight"));
         Assert.Contains("kein lesbarer", CraftingReference.Read(new string('A', 200), Data).Error);
         Assert.Contains("kein lesbarer", CraftingReference.Read(Code(Ring)[..150], Data).Error);
-        Assert.Contains("keine magischen", CraftingReference.Read(Code("Rarity: UNIQUE\nX\nY"), Data).Error);
+        Assert.Contains("keine Items", CraftingReference.Read(Code("Rarity: UNIQUE\nX\nY"), Data).Error);
     }
 
     [Fact]
@@ -460,5 +463,27 @@ public class CraftingTests
         Assert.Single(store.Active.Plans);
         store.RemoveActive();
         Assert.Empty(store.Active.Builds);
+    }
+
+    [Fact]
+    public void Uniques_count_once_per_build_and_only_when_common()
+    {
+        ReferenceBuild Build(int id, params string[] uniques) =>
+            CraftingReference.Read(Code([Ring + $"+{10 + id} to Strength", .. uniques.Select(u => $"Rarity: UNIQUE\n{u}\nBase")]), Data).Build!;
+        var builds = new[] { Build(0, "Svalinn", "Svalinn", "Greentusk"), Build(1, "Svalinn"), Build(2, "For Utopia"), Build(3, "For Utopia", "Svalinn"), Build(4), Build(5) };
+        var common = CraftingReference.CommonUniques(builds, Data);
+        Assert.Equal([("Svalinn", 3), ("For Utopia", 2)], common.Select(u => (u.Name, u.Count)));
+        Assert.Equal(["Tower Shields", "Charms"], common.Select(u => u.Item.Class));
+    }
+
+    [Fact]
+    public void Second_weapon_goes_to_the_off_hand()
+    {
+        var sword = Data.Bases.First(b => Data.Pools[b.Value].Class == "Two Hand Swords").Key;
+        string Sword(string name) => $"Rarity: RARE\n{name}\n{sword}\nImplicits: 0\n+30 to Strength";
+        var code = CodeWithSlots("""<ItemSet id="1"><Slot name="Weapon 1" itemId="0"/><Slot name="Weapon 2" itemId="1"/></ItemSet>""", Sword("A"), Sword("B"), "Rarity: UNIQUE\nSvalinn\nX");
+        var build = CraftingReference.Read(code, Data).Build!;
+        Assert.Equal([("A", false), ("B", true)], build.Items.Select(i => (i.Name, i.OffHand)));
+        Assert.Equal([("Svalinn", true)], build.Uniques);
     }
 }

@@ -263,7 +263,7 @@ public class CraftingForm : Form
                 new("3.  Hier Strg+V drücken und mit weiteren Charakteren wiederholen", "", CraftingTheme.Cream),
             ], "Je mehr Builds, desto besser zeigt sich, welche Stats am häufigsten sind. Ohne Builds geht es auch: Item im Spiel mit Strg+C kopieren und hier Strg+V drücken."));
         cards.AddRange(_builds.Select((b, i) => new ListCard($"{i + 1}. {b.Name}", [],
-            string.Join(", ", b.Items.GroupBy(x => x.Item.Pool.Class).Select(g => g.Count() > 1 ? $"{g.Count()} × {g.Key}" : g.Key)) + (b.Skipped > 0 ? $". Nicht lesbar: {b.Skipped}" : ""),
+            string.Join(", ", b.Items.GroupBy(x => x.Item.Pool.Class).Select(g => g.Count() > 1 ? $"{g.Count()} × {g.Key}" : g.Key).Concat(b.Uniques.Select(u => u.Name))) + (b.Skipped > 0 ? $". Nicht lesbar: {b.Skipped}" : ""),
             remove: () =>
             {
                 _builds.Remove(b);
@@ -280,24 +280,41 @@ public class CraftingForm : Form
         page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
         (_inventory.Dock, _inventory.Margin) = (DockStyle.Fill, new Padding(3, 3, 20, 3));
         _inventory.Previewed += ShowClasses;
-        // Bei mehreren Arten auf einem Platz entscheidet der Klick auf die Karte rechts.
-        _inventory.Chosen += kinds => { if (kinds.Count == 1) UseClass(kinds[0]); };
+        _inventory.Chosen += UseClass;
         page.Controls.Add(_inventory);
         page.Controls.Add(_itemList);
         return page;
     }
 
-    private void ShowItems() => _inventory.SetItems(_builds.SelectMany(b => b.Items).GroupBy(r => r.Item.Pool.Class).ToDictionary(g => g.Key, g => g.Count()));
+    private void ShowItems() => _inventory.SetItems(_builds.SelectMany(b => b.Items).GroupBy(r => (r.Item.Pool.Class, r.OffHand)).ToDictionary(g => g.Key, g => g.Count()),
+        CraftingReference.CommonUniques(_builds, _data));
 
-    private void ShowClasses(IReadOnlyList<string> kinds) => _itemList.SetCards(kinds.Select(kind =>
+    private void ShowClasses(IReadOnlyList<string> kinds, IReadOnlyList<UniqueUse> uniques) => _itemList.SetCards(
+        [.. uniques.Take(6).Select(UniqueCard), .. kinds.Select(k => ClassCard(k, kinds.Count + uniques.Count > 1 ? 4 : 10))],
+        "Unikate erscheinen ab einem Fünftel der Builds. Sie lassen sich nicht craften.");
+
+    private ListCard UniqueCard(UniqueUse unique)
+    {
+        var card = new ListCard(unique.Name, [new($"In {unique.Count} von {_builds.Count} Builds", "", CraftingTheme.Unique)], "Unikat, nicht craftbar") { WithPicture = true };
+        ShowPicture();
+        return card;
+
+        async void ShowPicture()
+        {
+            var image = await UniqueArt.Load(unique.Item.Art);
+            if (!card.IsDisposed) card.Picture = image;
+        }
+    }
+
+    private ListCard ClassCard(string kind, int rows)
     {
         var items = OfClass(kind);
         var pool = _data.Parse(BaseText(MostCommonBase(items), items)).Item!.Pool;
         return new ListCard($"{kind} ({items.Count})",
-            [.. CraftingReference.Stats(items.Select(r => r.Item), pool).Take(kinds.Count > 1 ? 4 : 10).Select(s =>
+            [.. CraftingReference.Stats(items.Select(r => r.Item), pool).Take(rows).Select(s =>
                 new ListCard.Row($"{(s.Target.IsPrefix ? "Präfix" : "Suffix")} {s.Target.Family.Name}", $"{s.Count} von {items.Count}", CraftingTheme.Text))],
             "Anklicken zeigt den Crafting-Plan mit den häufigsten Stats.", () => UseClass(kind));
-    }), "Unikate fehlen, weil man sie nicht craften kann.");
+    }
 
     private static string MostCommonBase(IEnumerable<ReferenceItem> items) => items.GroupBy(r => r.Item.Base).MaxBy(g => g.Count())!.Key;
 

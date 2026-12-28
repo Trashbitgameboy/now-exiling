@@ -6,11 +6,14 @@ using System.Xml.Linq;
 
 namespace NowExiling;
 
-/// <summary>Item eines anderen Charakters, dessen Stats als Vorlage dienen.</summary>
-public record ReferenceItem(string Name, CraftItem Item);
+/// <summary>Item eines anderen Charakters, dessen Stats als Vorlage dienen. OffHand: steckt in der zweiten Hand.</summary>
+public record ReferenceItem(string Name, CraftItem Item, bool OffHand);
 
-/// <summary>Magische und seltene Items eines Charakters. Unikate fehlen, Skipped zählt die nicht lesbaren.</summary>
-public record ReferenceBuild(string Code, string Name, List<ReferenceItem> Items, int Skipped);
+/// <summary>Magische und seltene Items eines Charakters und die Namen seiner Unikate. Skipped zählt die nicht lesbaren Items.</summary>
+public record ReferenceBuild(string Code, string Name, List<ReferenceItem> Items, List<(string Name, bool OffHand)> Uniques, int Skipped);
+
+/// <summary>Ein Unikat und in wie vielen Builds es steckt.</summary>
+public record UniqueUse(string Name, UniqueItem Item, bool OffHand, int Count);
 
 /// <summary>Ein Stat aus den Vorlagen und auf wie vielen Items er liegt.</summary>
 public record ReferenceStat(CraftTarget Target, int Count);
@@ -60,25 +63,49 @@ public static partial class CraftingReference
         }
 
         var items = new List<ReferenceItem>();
+        var uniques = new List<(string Name, bool OffHand)>();
+        var secondHand = SecondHand(xml);
         var skipped = 0;
         foreach (var element in xml.Descendants("Item"))
         {
+            bool OffHand(string kind) => OffHandClasses.Contains(kind) || element.Attribute("id")?.Value is { } id && secondHand.Contains(id);
             var lines = string.Concat(element.Nodes().OfType<XText>().Select(t => t.Value)).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
             var rarity = lines.FindIndex(l => l.StartsWith("Rarity:"));
             if (rarity < 0 || rarity + 1 >= lines.Count) continue;
             var kind = lines[rarity]["Rarity:".Length..].Trim();
+            if (kind.Equals("Unique", StringComparison.OrdinalIgnoreCase))
+            {
+                var unique = lines[rarity + 1];
+                if (data.Uniques.TryGetValue(unique, out var known) && (unique, OffHand(known.Class)) is var use && !uniques.Contains(use)) uniques.Add(use);
+                continue;
+            }
             if (!kind.Equals("Rare", StringComparison.OrdinalIgnoreCase) && !kind.Equals("Magic", StringComparison.OrdinalIgnoreCase)) continue;
             // Flakons, Charms und Ähnliches haben keine Stats in den Daten.
             var baseLine = lines[Math.Min(lines.Count - 1, rarity + (kind[0] is 'R' or 'r' ? 2 : 1))];
             if (data.FindBase(baseLine, kind[0] is 'R' or 'r' ? CraftRarity.Rare : CraftRarity.Magic) is null) continue;
-            if (data.Parse(GameText(lines, rarity, kind), true).Item is { Mods.Count: > 0 } item) items.Add(new(lines[rarity + 1], item));
+            if (data.Parse(GameText(lines, rarity, kind), true).Item is { Mods.Count: > 0 } item) items.Add(new(lines[rarity + 1], item, OffHand(item.Pool.Class)));
             else skipped++;
         }
-        if (items.Count == 0) return (null, "In diesem Code stecken keine magischen oder seltenen Items, die ich lesen kann.");
+        if (items.Count + uniques.Count == 0) return (null, "In diesem Code stecken keine Items, die ich lesen kann.");
         var build = xml.Descendants("Build").FirstOrDefault();
         string? Value(string key) => build?.Attribute(key)?.Value is { Length: > 0 } value and not "None" and not "nil" ? value : null;
         var name = Value("ascendClassName") ?? Value("className") ?? "Unbekannte Klasse";
-        return (new(code.Trim(), Value("level") is { } level ? $"{name}, Level {level}" : name, items, skipped), "");
+        return (new(code.Trim(), Value("level") is { } level ? $"{name}, Level {level}" : name, items, uniques, skipped), "");
+    }
+
+    /// <summary>Diese Arten gehören immer in die zweite Hand.</summary>
+    public static readonly string[] OffHandClasses = ["Tower Shields", "Targes", "Crest Shields", "Bucklers", "Foci", "Quivers"];
+
+    /// <summary>
+    /// Nummern der Items in der zweiten Hand, auch im Waffenwechsel. Nur so sind zwei gleiche Waffen von zwei Builds mit je einer
+    /// zu unterscheiden. Fehlt die Angabe, gelten Waffen als Haupthand.
+    /// </summary>
+    private static HashSet<string> SecondHand(XDocument xml)
+    {
+        var sets = xml.Descendants("ItemSet").ToList();
+        var active = xml.Descendants("Items").FirstOrDefault()?.Attribute("activeItemSet")?.Value;
+        var slots = (sets.Find(s => s.Attribute("id")?.Value == active) ?? sets.FirstOrDefault())?.Elements("Slot") ?? xml.Descendants("Slot");
+        return [.. slots.Where(s => s.Attribute("name")?.Value.StartsWith("Weapon 2") == true).Select(s => s.Attribute("itemId")?.Value ?? "")];
     }
 
     private static string Pad(string text) => text.PadRight((text.Length + 3) / 4 * 4, '=');
@@ -115,6 +142,16 @@ public static partial class CraftingReference
 
         static double Number(string text) => double.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
     }
+
+    /// <summary>Unikate, die mindestens jeder fünfte Build trägt, die häufigsten zuerst.</summary>
+    public static List<UniqueUse> CommonUniques(IReadOnlyCollection<ReferenceBuild> builds, CraftingData data) =>
+    [
+        .. from unique in builds.SelectMany(b => b.Uniques)
+           group unique by unique into same
+           where same.Count() * 5 >= builds.Count
+           orderby same.Count() descending, same.Key.Name
+           select new UniqueUse(same.Key.Name, data.Uniques[same.Key.Name], same.Key.OffHand, same.Count())
+    ];
 
     /// <summary>
     /// Alle Stats der Vorlagen, die es auf dieser Basis gibt, die häufigsten zuerst. Die Stufe ist die mittlere der Vorlagen,

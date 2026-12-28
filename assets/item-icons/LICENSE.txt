@@ -33,3 +33,5 @@ Two Hand Axes.png: battle-axe by Lorc
 Two Hand Maces.png: warhammer by Delapouite
 Two Hand Swords.png: two-handed-sword by Delapouite
 Wands.png: crystal-wand by Lorc
+Charms.png: rune-stone by Lorc
+Flasks.png: round-bottom-flask by Lorc

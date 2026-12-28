@@ -34,6 +34,9 @@ public record CraftItem(string Base, int Level, ModPool Pool)
     public int Quality { get; init; }
 }
 
+/// <summary>Class ist eine Item-Art, die denselben Platz belegt, Art der Pfad des Bildes ohne Endung.</summary>
+public record UniqueItem(string Class, string Art);
+
 /// <summary>Mögliche Stats je Basis in Path of Exile 2, erzeugt von tools/update-poe2-mods.py.</summary>
 public class CraftingData
 {
@@ -42,6 +45,8 @@ public class CraftingData
 
     /// <summary>Interne Namen der Währungen, wie sie in den Handelsdaten stehen.</summary>
     public required Dictionary<string, string> Currency { get; init; }
+
+    public required Dictionary<string, UniqueItem> Uniques { get; init; }
 
     public static CraftingData Load()
     {
