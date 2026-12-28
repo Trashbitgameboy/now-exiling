@@ -37,6 +37,12 @@ public static class Corruption
     }
 }
 
+/// <summary>Zeichnet nicht auf der ganzen Fläche Texte oder Knöpfe und nennt die Stellen, die frei bleiben sollen.</summary>
+internal interface ISpared
+{
+    IEnumerable<Rectangle> Spared { get; }
+}
+
 /// <summary>
 /// Durchsichtiges Fenster über einem anderen. Klicks gehen hindurch, das Fenster darunter bleibt normal bedienbar.
 /// </summary>
@@ -53,7 +59,9 @@ internal sealed class CorruptionLayer : Form
     private IntPtr _dc, _bitmap, _oldBitmap, _bits;
     private float _growth;
     private bool _growing = true;
-    private TimeSpan _lastTick, _resized;
+    private TimeSpan _lastTick, _resized, _moved;
+    private List<Rectangle> _spared = [];
+    private bool _rebuild;
 
     public CorruptionLayer(Form below)
     {
@@ -89,14 +97,8 @@ internal sealed class CorruptionLayer : Form
         _timer.Start();
     }
 
-    /// <summary>Sichtbare Fläche des Fensters samt Titelleiste, ohne den unsichtbaren Rand, den Windows zum Ziehen anfügt.</summary>
-    private Rectangle Area()
-    {
-        var client = _below.RectangleToScreen(_below.ClientRectangle);
-        var top = _below.Top;
-        if (_below.WindowState == FormWindowState.Maximized) top = Math.Max(top, Screen.FromControl(_below).WorkingArea.Top);
-        return Rectangle.FromLTRB(client.Left, Math.Min(top, client.Top), client.Right, client.Bottom);
-    }
+    /// <summary>Alles unter der Titelleiste, die samt Knöpfen frei bleibt.</summary>
+    private Rectangle Area() => _below.RectangleToScreen(_below.ClientRectangle);
 
     private void Follow(object? sender, EventArgs e)
     {
@@ -118,11 +120,9 @@ internal sealed class CorruptionLayer : Form
         var size = Size;
         if (size.Width < 1 || size.Height < 1) return;
         var scale = _below.DeviceDpi / 96f;
-        var caption = _below.RectangleToScreen(_below.ClientRectangle).Top - Top;
-        var buttons = (int)((_below.MaximizeBox || _below.MinimizeBox ? 140 : 48) * scale);
-        List<Rectangle> spared = [new(size.Width - buttons, 0, buttons, caption)];
-        // Der Knopf zum Abschalten darf nicht zuwachsen.
-        if (Find(_below) is { } button) spared.Add(RectangleToClient(button.RectangleToScreen(button.ClientRectangle)));
+        var spared = Spared();
+        _spared = spared;
+        _rebuild = false;
         var art = await Task.Run(() => new CorruptionArt(size.Width, size.Height, scale, _seed, [.. spared]));
         // Inzwischen geschlossen oder wieder in der Größe geändert.
         if (IsDisposed || size != Size) return;
@@ -133,8 +133,53 @@ internal sealed class CorruptionLayer : Form
         Draw();
     }
 
-    private static CorruptionButton? Find(Control parent) =>
-        parent.Controls.Cast<Control>().Select(c => c as CorruptionButton ?? Find(c)).FirstOrDefault(c => c is not null);
+    /// <summary>Lage aller sichtbaren Texte und Knöpfe.</summary>
+    private List<Rectangle> Spared()
+    {
+        List<Rectangle> result = [];
+        Collect(_below, _below.RectangleToScreen(_below.ClientRectangle));
+        return result;
+
+        void Collect(Control parent, Rectangle clip)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (!c.Visible) continue;
+                var whole = c.RectangleToScreen(new Rectangle(Point.Empty, c.Size));
+                var visible = Rectangle.Intersect(clip, whole);
+                if (visible.IsEmpty) continue;
+                if (c is ISpared some) foreach (var area in some.Spared) Add(c.RectangleToScreen(area), visible);
+                else if (c is Label label) Add(whole with { Width = Math.Min(whole.Width, label.PreferredWidth) }, visible);
+                else if (c is InputField || c is not Panel && c.Controls.Count == 0) Add(whole, visible);
+                if (c is ScrollableControl { VerticalScroll.Visible: true })
+                    Add(Rectangle.FromLTRB(whole.Right - SystemInformation.VerticalScrollBarWidth, whole.Top, whole.Right, whole.Bottom), visible);
+                if (c is ScrollableControl { HorizontalScroll.Visible: true })
+                    Add(Rectangle.FromLTRB(whole.Left, whole.Bottom - SystemInformation.HorizontalScrollBarHeight, whole.Right, whole.Bottom), visible);
+                if (c is not InputField) Collect(c, visible);
+            }
+        }
+
+        void Add(Rectangle area, Rectangle clip)
+        {
+            area.Intersect(clip);
+            if (area.IsEmpty) return;
+            area.Offset(-Left, -Top);
+            result.Add(area);
+        }
+    }
+
+    /// <summary>Gibt Texte und Knöpfe sofort frei, wenn sich etwas verschoben hat, etwa beim Blättern. Neu gewachsen wird, sobald Ruhe ist.</summary>
+    private void Watch(TimeSpan now)
+    {
+        var spared = Spared();
+        if (!spared.SequenceEqual(_spared))
+        {
+            _spared = spared;
+            (_rebuild, _moved) = (true, now);
+            Draw();
+        }
+        else if (_rebuild && now - _moved > TimeSpan.FromMilliseconds(150)) Build();
+    }
 
     private void Animate()
     {
@@ -147,6 +192,7 @@ internal sealed class CorruptionLayer : Form
             else if (_resized > TimeSpan.Zero && now - _resized > TimeSpan.FromMilliseconds(200)) Build();
             return;
         }
+        if (_below.WindowState != FormWindowState.Minimized) Watch(now);
         var before = _growth;
         _growth = Math.Clamp(_growth + (_growing ? passed / GrowSeconds : -passed / ShrinkSeconds), 0, 1);
         if (_growth == 0 && !_growing) { Close(); return; }
@@ -156,12 +202,17 @@ internal sealed class CorruptionLayer : Form
         _timer.Interval = _growth is > 0 and < 1 ? 30 : 60;
     }
 
-    private byte Pulse() => (byte)(232 + 23 * Math.Cos(_clock.Elapsed.TotalSeconds * 1.6));
+    private byte Pulse() => (byte)(235 + 20 * Math.Cos(_clock.Elapsed.TotalSeconds * 1.6));
 
     private void Draw()
     {
         // Schnell herein, zum Ende hin langsamer.
         _art!.Render(MemoryMarshal.Cast<int, uint>(_frame.AsSpan()), 1 - (1 - _growth) * (1 - _growth));
+        foreach (var spared in _spared)
+        {
+            var area = Rectangle.Intersect(spared, new Rectangle(Point.Empty, Size));
+            for (var y = area.Top; y < area.Bottom; y++) _frame.AsSpan(y * Width + area.Left, area.Width).Clear();
+        }
         Marshal.Copy(_frame, 0, _bits, _frame.Length);
         var size = Size;
         var source = Point.Empty;

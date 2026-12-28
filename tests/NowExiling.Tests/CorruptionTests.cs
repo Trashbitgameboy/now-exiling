@@ -16,6 +16,16 @@ public class CorruptionTests
     }
 
     [Fact]
+    public void Keeps_texts_and_buttons_free()
+    {
+        System.Drawing.Rectangle[] spared = [new(28, 40, 320, 36), new(0, 200, 376, 30), new(228, 560, 120, 80)];
+        var art = new CorruptionArt(376, 640, 1, 7, spared);
+        foreach (var area in spared)
+            for (var y = area.Top; y < area.Bottom; y++)
+                for (var x = area.Left; x < area.Right; x++) Assert.Equal(0, art.Alpha(x, y));
+    }
+
+    [Fact]
     public void Grows_from_nothing_to_full()
     {
         var frame = new uint[376 * 640];
