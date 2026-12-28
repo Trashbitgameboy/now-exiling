@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NowExiling;
 
@@ -6,15 +7,46 @@ namespace NowExiling;
 public record SavedStat(string Name, bool IsPrefix, bool Perfect, string Tier);
 
 /// <summary>Gespeicherter Plan mit dem zuletzt kopierten Text des Items, damit es an derselben Stelle weitergeht.</summary>
-public record SavedPlan(string Name, string ItemText, List<SavedStat> Stats);
+/// <param name="IsSuggestion">Das Item ist nur die häufigste Basis der Builds und nicht aus dem Spiel.</param>
+public record SavedPlan(string Name, string ItemText, List<SavedStat> Stats, bool IsSuggestion = false);
 
-/// <summary>Gespeicherte Pläne und die Liga für die Preise, in einer eigenen Datei neben den Einstellungen.</summary>
+/// <summary>Ein Ordner mit den Builds, die zusammen gezählt werden, und den Plänen dazu.</summary>
+public class BuildFolder
+{
+    public string Name { get; set; } = "Mein Build";
+    /// <summary>Path-of-Building-Codes.</summary>
+    public List<string> Builds { get; set; } = [];
+    public List<SavedPlan> Plans { get; set; } = [];
+    /// <summary>Womit es nach dem Wechsel in diesen Ordner weitergeht.</summary>
+    public SavedPlan? Last { get; set; }
+
+    /// <summary>Ersetzt einen Plan gleichen Namens.</summary>
+    public void Put(SavedPlan plan)
+    {
+        Remove(plan.Name);
+        Plans.Add(plan);
+        Plans.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+    }
+
+    public void Remove(string name) => Plans.RemoveAll(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase));
+}
+
+/// <summary>Ordner mit Builds und Plänen und die Liga für die Preise, in einer eigenen Datei neben den Einstellungen.</summary>
 public class CraftingStore
 {
-    public List<SavedPlan> Plans { get; set; } = [];
+    /// <summary>Nie leer.</summary>
+    public List<BuildFolder> Folders { get; set; } = [];
+    public string? ActiveFolder { get; set; }
     public string? League { get; set; }
 
+    /// <summary>Pläne aus der Zeit vor den Ordnern, wandern beim Laden in den ersten.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<SavedPlan>? Plans { get; set; }
+
     private string _path = "";
+
+    [JsonIgnore]
+    public BuildFolder Active => Folders.Find(f => f.Name == ActiveFolder) ?? Folders[0];
 
     public static CraftingStore Load(string path)
     {
@@ -30,6 +62,9 @@ public class CraftingStore
         }
         store ??= new();
         store._path = path;
+        if (store.Folders.Count == 0) store.Folders.Add(new());
+        store.Folders[0].Plans.AddRange(store.Plans ?? []);
+        store.Plans = null;
         return store;
     }
 
@@ -39,17 +74,20 @@ public class CraftingStore
         File.WriteAllText(_path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    /// <summary>Ersetzt einen Plan gleichen Namens.</summary>
-    public void Put(SavedPlan plan)
+    /// <summary>Legt einen Ordner an und wechselt hinein. Falsch, wenn es den Namen schon gibt.</summary>
+    public bool Add(string name)
     {
-        Remove(plan.Name);
-        Plans.Add(plan);
-        Plans.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
-        Save();
+        if (Folders.Exists(f => f.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase))) return false;
+        Folders.Add(new() { Name = name });
+        ActiveFolder = name;
+        return true;
     }
 
-    public void Remove(string name)
+    /// <summary>Löscht den aktiven Ordner. Danach gibt es immer noch mindestens einen.</summary>
+    public void RemoveActive()
     {
-        if (Plans.RemoveAll(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)) > 0) Save();
+        Folders.Remove(Active);
+        if (Folders.Count == 0) Folders.Add(new());
+        ActiveFolder = Folders[0].Name;
     }
 }

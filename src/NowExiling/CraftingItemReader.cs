@@ -58,11 +58,11 @@ internal static partial class CraftingItemReader
     ];
 
     /// <summary>Bei Fehlern ist Mods null und Error sagt, warum.</summary>
-    public static (List<ItemMod>? Mods, string Error) Read(List<string> lines, ModPool pool)
+    public static (List<ItemMod>? Mods, string Error) Read(List<string> lines, ModPool pool, bool loose)
     {
         var start = lines.FindIndex(l => l.StartsWith("Item Level:")) + 1;
         var options = Options(pool);
-        return lines.Exists(l => l.StartsWith('{')) ? (ReadDetailed(lines[start..], options), "") : ReadPlain(lines[start..], options, pool.MaxPerSide);
+        return lines.Exists(l => l.StartsWith('{')) ? (ReadDetailed(lines[start..], options), "") : ReadPlain(lines[start..], options, pool.MaxPerSide, loose);
     }
 
     private static List<ItemMod> ReadDetailed(List<string> lines, List<Option> options)
@@ -100,7 +100,7 @@ internal static partial class CraftingItemReader
     private static bool Inside(Span[] allowed, Span[] value) =>
         allowed.Zip(value).All(p => p.Second.Min >= p.First.Min - 0.001 && p.Second.Min <= p.First.Max + 0.001);
 
-    private static (List<ItemMod>? Mods, string Error) ReadPlain(List<string> lines, List<Option> options, int max)
+    private static (List<ItemMod>? Mods, string Error) ReadPlain(List<string> lines, List<Option> options, int max, bool loose)
     {
         // Die Stats stehen im ersten Abschnitt nach dem Item-Level, der nicht nur aus Runen, Verzauberungen und Grundstats besteht.
         var section = new List<string>();
@@ -111,6 +111,7 @@ internal static partial class CraftingItemReader
                 || Regex.IsMatch(line, @"\((implicit|rune|enchant)\)$")) continue;
             section.Add(line);
         }
+        if (loose) section.RemoveAll(l => Pattern.Of(Tags().Replace(l, "")) is var p && !options.Exists(o => o.Lines.Any(x => x.Shape == p.Shape)));
         var texts = section.Select(l => Tags().Replace(l, "")).ToList();
         var values = texts.Select(l => Pattern.Of(l)).ToList();
         var known = options.Where(o => o.Lines.All(p => values.Exists(v => v.Shape == p.Shape))).ToList();
@@ -121,6 +122,7 @@ internal static partial class CraftingItemReader
         List<Option>? best = null;
         var chosen = new List<Option>();
         Search(0);
+        if (best is null && loose) best = Nearest();
         if (best is null)
             return (null, "Die Stats lassen sich so nicht zuordnen. Kopiere das Item mit Strg+Alt+C, dann stehen die Stufen dabei.");
         return ([.. best.Select(o =>
@@ -128,6 +130,19 @@ internal static partial class CraftingItemReader
             var own = o.Lines.Select(p => values.FindIndex(v => v.Shape == p.Shape)).ToList();
             return Mod(o, o.IsPrefix, string.Join(" / ", own.Select(i => texts[i])), string.Concat(own.Select(i => section[i])));
         })], "");
+
+        // Qualität auf Schmuck verschiebt die Werte aus jeder Spanne. Dann zählt je Zeile die beste Stufe, die der Wert erreicht.
+        List<Option> Nearest()
+        {
+            var found = new List<Option>();
+            foreach (var v in values)
+            {
+                var tiers = known.Where(o => o.Lines.Length == 1 && o.Lines[0].Shape == v.Shape && !found.Exists(f => f.Family.ConflictsWith(o.Family))).ToList();
+                var match = tiers.Find(o => o.Lines[0].Spans.Zip(v.Spans).All(p => p.Second.Min >= p.First.Min)) ?? tiers.LastOrDefault();
+                if (match is not null && found.Count(f => f.IsPrefix == match.IsPrefix) < max) found.Add(match);
+            }
+            return found;
+        }
 
         void Search(int line)
         {

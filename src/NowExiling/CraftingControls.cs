@@ -444,10 +444,17 @@ internal sealed class ListCard : Control
 
     private readonly List<Row> _rows;
     private readonly string _footer;
+    private readonly Action? _action, _remove;
+    private bool _hover;
 
-    public ListCard(string title, List<Row> rows, string footer)
+    /// <param name="action">Macht die ganze Karte anklickbar.</param>
+    /// <param name="remove">Zeigt oben rechts „Entfernen“.</param>
+    public ListCard(string title, List<Row> rows, string footer, Action? action = null, Action? remove = null)
     {
-        (Text, _rows, _footer) = (title, rows, footer);
+        (Text, _rows, _footer, _action, _remove) = (title, rows, footer, action, remove);
+        TabStop = action is not null || remove is not null;
+        if (action is not null) Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.Selectable, TabStop);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         AccessibleName = $"{title}: {string.Join("; ", rows.Select(r => $"{r.Left} {r.Right}"))}. {footer}";
     }
@@ -460,10 +467,40 @@ internal sealed class ListCard : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        e.Graphics.Clear(CraftingTheme.Card);
+        e.Graphics.Clear(_hover && _action is not null ? CraftingTheme.CardHover : CraftingTheme.Card);
         CraftingTheme.Prepare(e.Graphics);
-        CraftingTheme.Frame(e.Graphics, ClientRectangle, CraftingTheme.DarkBronze);
+        CraftingTheme.Frame(e.Graphics, ClientRectangle, Focused || _hover && _action is not null ? CraftingTheme.Bronze : CraftingTheme.DarkBronze);
         Render(e.Graphics, Width, true);
+        if (_remove is not null)
+            TextRenderer.DrawText(e.Graphics, "Entfernen", Font, RemoveArea, _hover ? CraftingTheme.Gold : CraftingTheme.Bronze, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+    }
+
+    private Rectangle RemoveArea => new(Width - LogicalToDeviceUnits(128), LogicalToDeviceUnits(6), LogicalToDeviceUnits(110), LogicalToDeviceUnits(30));
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (_remove is not null && _action is null) Cursor = RemoveArea.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = TabStop; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+    // Die Aktion baut die Liste neu auf und entsorgt diese Karte, deshalb erst nach dem Ereignis.
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (_remove is not null && RemoveArea.Contains(e.Location)) FindForm()?.BeginInvoke(_remove);
+        else if (_action is not null) FindForm()?.BeginInvoke(_action);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode is Keys.Enter or Keys.Space && _action is not null) FindForm()?.BeginInvoke(_action);
+        else if (e.KeyCode == Keys.Delete && _remove is not null) FindForm()?.BeginInvoke(_remove);
     }
 
     private int Render(Graphics g, int width, bool draw)
@@ -492,5 +529,113 @@ internal sealed class ListCard : Control
             y += height + U(4);
         }
         return y + U(10);
+    }
+}
+
+/// <summary>Untereinanderliegende Karten mit Bildlaufleiste.</summary>
+internal sealed class CardList : Panel
+{
+    public CardList()
+    {
+        (Dock, AutoScroll, BackColor) = (DockStyle.Fill, true, CraftingTheme.Background);
+        CraftingTheme.DarkScrollBars(this);
+    }
+
+    public void SetCards(IEnumerable<Control> cards, string footer = "")
+    {
+        SuspendLayout();
+        foreach (var old in Controls.Cast<Control>().ToList()) old.Dispose();
+        AutoScrollPosition = Point.Empty;
+        foreach (var card in cards)
+        {
+            if (card is StepCard step) step.HeightChanged += Arrange;
+            Controls.Add(card);
+        }
+        if (footer.Length > 0) Controls.Add(new Label { Text = footer, Font = Theme.Ui(9), ForeColor = CraftingTheme.Muted });
+        ResumeLayout();
+        Arrange();
+    }
+
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Arrange(); }
+
+    private void Arrange()
+    {
+        // Platz für die Bildlaufleiste immer freihalten, sonst springt die Breite beim Aufklappen.
+        var width = Width - SystemInformation.VerticalScrollBarWidth - LogicalToDeviceUnits(4);
+        if (width <= LogicalToDeviceUnits(120)) return;
+        SuspendLayout();
+        var y = AutoScrollPosition.Y + LogicalToDeviceUnits(4);
+        foreach (Control control in Controls)
+        {
+            var height = control switch
+            {
+                StepCard card => card.MeasureHeight(width),
+                ListCard list => list.MeasureHeight(width),
+                Label => TextRenderer.MeasureText(control.Text, control.Font, new Size(width, int.MaxValue), TextFormatFlags.WordBreak).Height,
+                _ => control.Height,
+            };
+            control.SetBounds(0, y, width, height);
+            y += height + LogicalToDeviceUnits(8);
+        }
+        ResumeLayout();
+    }
+}
+
+/// <summary>Leiste mit den Abschnitten des Fensters. Noch nicht erreichbare sind grau.</summary>
+internal sealed class StageBar : Control
+{
+    private readonly string[] _stages;
+    private int _current;
+
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<int, bool> CanOpen { get; set; } = _ => true;
+
+    public event Action<int>? Opened;
+
+    public StageBar(params string[] stages)
+    {
+        _stages = stages;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw
+            | ControlStyles.Selectable, true);
+        TabStop = true;
+        AccessibleRole = AccessibleRole.PageTabList;
+    }
+
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public int Current
+    {
+        get => _current;
+        set { _current = value; AccessibleName = _stages[value]; Invalidate(); }
+    }
+
+    private int At(int x) => Math.Clamp(x * _stages.Length / Math.Max(1, Width), 0, _stages.Length - 1);
+
+    private void Open(int index)
+    {
+        if (index >= 0 && index < _stages.Length && index != _current && CanOpen(index)) Opened?.Invoke(index);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e) { Cursor = CanOpen(At(e.X)) ? Cursors.Hand : Cursors.Default; base.OnMouseMove(e); }
+    protected override void OnMouseClick(MouseEventArgs e) { Open(At(e.X)); base.OnMouseClick(e); }
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right || base.IsInputKey(keyData);
+    protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode is Keys.Left or Keys.Right) Open(_current + (e.KeyCode == Keys.Right ? 1 : -1)); base.OnKeyDown(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(CraftingTheme.Background);
+        CraftingTheme.Prepare(g);
+        using var font = CraftingTheme.Heading(12);
+        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        for (var i = 0; i < _stages.Length; i++)
+        {
+            var area = new Rectangle(Width * i / _stages.Length, 0, Width / _stages.Length, Height - 2);
+            using var ink = new SolidBrush(i == _current ? CraftingTheme.Cream : CanOpen(i) ? CraftingTheme.Bronze : Color.FromArgb(74, 68, 60));
+            using var line = new Pen(i == _current ? CraftingTheme.Gold : CraftingTheme.DarkBronze, i == _current ? 2 : 1);
+            g.DrawString($"{i + 1}  {_stages[i]}", font, ink, area, center);
+            g.DrawLine(line, area.Left + (Focused && i == _current ? 0 : LogicalToDeviceUnits(12)), Height - 3, area.Right - LogicalToDeviceUnits(12), Height - 3);
+        }
     }
 }

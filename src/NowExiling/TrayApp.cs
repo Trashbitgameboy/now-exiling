@@ -206,7 +206,12 @@ public class TrayApp : ApplicationContext
 
     private async void OnClipboardChanged()
     {
-        // Nur im Spiel Kopiertes ansehen, nichts aus anderen Programmen.
+        if (_crafting is { Collecting: true })
+        {
+            try { _crafting.BuildCopied(Clipboard.GetText()); }
+            catch (ExternalException) { } // Gerade gesperrt, der Code lässt sich noch von Hand einfügen.
+        }
+        // Sonst nur im Spiel Kopiertes ansehen, nichts aus anderen Programmen.
         if (!_settings.BugReports && _crafting is null || GameDetector.FindForeground() is not { } game) return;
         if (game.IsPoe2 && _crafting is not null)
         {

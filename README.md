@@ -93,10 +93,19 @@ Fenster-Vollbild laufen. Abschalten lässt sich das Kürzel im Tray-Menü.
 
 ### Crafting-Reihenfolge (Path of Exile 2)
 
-Im Tray-Menü *Crafting-Reihenfolge* öffnen, im Spiel ein weißes Basis-Item mit `Strg+C` kopieren und im Fenster
-`Strg+V` drücken. Dann links Präfixe und Suffixe mit Mindeststufe wählen (je bis zu 3, auf Juwelen 2). Angeboten wird nur,
-was Basis und Item-Level zulassen. Rechts stehen die Schritte mit Orbs, Greater oder Perfekter Essenz, Fracturing Orb,
-Omen, Katalysatoren und Knochen. Ein Klick auf einen Schritt zeigt, was bei einem Fehlversuch hilft.
+Im Tray-Menü *Crafting-Reihenfolge* öffnen. Das Fenster hat drei Schritte:
+
+1. **Builds sammeln:** Path-of-Building-Codes kopieren, zum Beispiel bei Charakteren auf poe.ninja. Solange dieser Schritt offen ist,
+   nimmt das Fenster kopierte Codes selbst auf (abschaltbar), sonst mit `Strg+V`. Oben lassen sich Ordner anlegen, etwa einer
+   je Build-Idee. Jeder hat eigene Codes und Pläne, und beim Wechsel geht es dort weiter, wo er zuletzt stand.
+2. **Item wählen:** je Item-Art stehen dort die häufigsten Präfixe und Suffixe aller Builds.
+3. **Crafting:** Die häufigsten Stats sind als Ziel eingetragen (je bis zu 3, auf Juwelen 2) und lassen sich ändern. Rechts stehen die
+   Schritte mit Orbs, Greater oder Perfekter Essenz, Fracturing Orb, Omen, Katalysatoren und Knochen. Ein Klick auf einen Schritt zeigt,
+   was bei einem Fehlversuch hilft.
+
+Ohne Builds geht es auch: Item im Spiel mit `Strg+C` kopieren und im Fenster `Strg+V` drücken. Eine Suchliste von poe.ninja kann
+das Programm nicht selbst laden, weil die Seite das anderen Programmen [nicht erlaubt](https://poe.ninja/docs/api). Unikate und
+Stats, die es nur auf Knochen gibt, zählen nicht mit.
 
 Solange das Fenster offen ist, liest es jedes in Path of Exile 2 mit `Strg+C` kopierte Item: Es zeigt, welche Stats passen,
 welche nur einen Platz belegen und welche weg müssen, und rechnet ab diesem Stand weiter. `Strg+Alt+C` ist genauer, weil dann

@@ -20,7 +20,9 @@ public class CraftingForm : Form
     {
         Text = "Omen für Regal Orb und Alchemy", Dock = DockStyle.Top, Height = 30, ForeColor = CraftingTheme.Text, Margin = new Padding(3, 18, 3, 0),
     };
-    private readonly Panel _plan = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = CraftingTheme.Background };
+    private readonly CardList _plan = new(), _buildList = new(), _itemList = new();
+    private readonly StageBar _stages = new("Builds sammeln", "Item wählen", "Crafting") { Dock = DockStyle.Top, Height = 42 };
+    private readonly Panel[] _pages;
     private readonly CraftingStore _store = CraftingStore.Load(Path.Combine(Settings.Folder, "crafting-plans.json"));
     private readonly PickField _saved = new(false) { Placeholder = "Plan öffnen", Dock = DockStyle.Top, Height = 28, Margin = new Padding(3, 2, 3, 5) };
     private readonly PickField _league = new(false) { Placeholder = "Noch keine Preise geladen", Dock = DockStyle.Top, Height = 28, Margin = new Padding(3, 2, 3, 5) };
@@ -29,8 +31,25 @@ public class CraftingForm : Form
         Dock = DockStyle.Top, BorderStyle = BorderStyle.FixedSingle, BackColor = CraftingTheme.Card, ForeColor = CraftingTheme.Cream,
         PlaceholderText = "Name für diesen Plan", MaxLength = 60, Margin = new Padding(3, 2, 3, 5),
     };
+    private readonly PickField _folder = new(false) { Dock = DockStyle.Fill, Margin = new Padding(3, 4, 3, 4) };
+    private readonly TextBox _folderName = new()
+    {
+        Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = CraftingTheme.Card, ForeColor = CraftingTheme.Cream,
+        PlaceholderText = "Name für neuen Ordner", MaxLength = 40, Margin = new Padding(12, 6, 3, 4),
+    };
+    private readonly PickField _base = new(true) { Dock = DockStyle.Top, Height = 28, Margin = new Padding(3, 8, 3, 2), Visible = false };
+    private readonly ToggleSwitch _collect = new()
+    {
+        Text = "Kopierte Build-Codes automatisch hinzufügen", Dock = DockStyle.Top, Height = 34, ForeColor = CraftingTheme.Text, Checked = true,
+    };
+    private readonly List<ReferenceBuild> _builds = [];
+    /// <summary>Items der Builds von der Art, die gerade geplant wird.</summary>
+    private List<ReferenceItem> _chosen = [];
+    private List<string> _bases = [];
     private CraftItem? _current;
     private string _itemText = "", _notice = "";
+    /// <summary>Das Item stammt aus den Builds und nicht aus dem Spiel.</summary>
+    private bool _isSuggestion;
     private List<LeaguePrices> _prices = [];
     private DateTimeOffset _pricesFor;
     private string _priceError = "";
@@ -48,8 +67,6 @@ public class CraftingForm : Form
         BackColor = CraftingTheme.Background;
         ForeColor = CraftingTheme.Text;
         Font = Theme.Ui(10);
-        CraftingTheme.DarkScrollBars(_plan);
-
         var side = new TableLayoutPanel { Dock = DockStyle.Left, Width = 430, ColumnCount = 1, AutoScroll = true, Padding = new Padding(18, 4, 14, 12) };
         side.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         CraftingTheme.DarkScrollBars(side);
@@ -58,6 +75,8 @@ public class CraftingForm : Form
         side.Controls.Add(paste);
         side.Controls.Add(_item);
         side.Controls.Add(_details);
+        _base.Picked += () => UseBase(_bases[_base.SelectedIndex]);
+        side.Controls.Add(_base);
         foreach (var isPrefix in new[] { true, false })
         {
             side.Controls.Add(Section(isPrefix ? "Präfixe" : "Suffixe"));
@@ -87,17 +106,223 @@ public class CraftingForm : Form
         topMost.CheckedChanged += (_, _) => TopMost = topMost.Checked;
         side.Controls.Add(topMost);
         _saved.Picked += OpenPlan;
-        _league.Picked += () => { _store.League = _prices[_league.SelectedIndex].League; SaveStore(_store.Save); ShowPlan(); };
+        _league.Picked += () => { _store.League = _prices[_league.SelectedIndex].League; SaveStore(); ShowPlan(); };
         _league.Enabled = false;
         ListPlans();
 
+        var crafting = new Panel { Dock = DockStyle.Fill };
         var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 4, 12, 12) };
         body.Controls.Add(_plan);
-        Controls.Add(body);
-        Controls.Add(side);
+        crafting.Controls.Add(body);
+        crafting.Controls.Add(side);
+
+        _pages = [BuildPage(), Page(_itemList), crafting];
+        foreach (var page in _pages) Controls.Add(page);
+        _stages.CanOpen = i => i switch { 1 => _builds.Count > 0, 2 => _current is not null, _ => true };
+        _stages.Opened += OpenStage;
+        Controls.Add(_stages);
+        Controls.Add(FolderBar());
         Controls.Add(new CraftingHeader { Text = "Crafting-Reihenfolge", Dock = DockStyle.Top, Height = 76 });
-        _plan.Resize += (_, _) => Arrange();
-        Shown += (_, _) => ShowPlan();
+        LoadFolder();
+        Shown += (_, _) => ShowBuilds();
+    }
+
+    /// <summary>Seite ohne Auswahlspalte, mittig und nicht breiter als gut lesbar.</summary>
+    private static Panel Page(params Control[] content)
+    {
+        var page = new Panel { Dock = DockStyle.Fill };
+        foreach (var control in content) page.Controls.Add(control);
+        void Center()
+        {
+            var margin = Math.Max(page.LogicalToDeviceUnits(18), (page.Width - page.LogicalToDeviceUnits(860)) / 2);
+            page.Padding = new Padding(margin, page.LogicalToDeviceUnits(12), margin, page.LogicalToDeviceUnits(12));
+        }
+        page.Resize += (_, _) => Center();
+        return page;
+    }
+
+    /// <summary>Auswahl des Ordners, in jedem Schritt zu sehen.</summary>
+    private TableLayoutPanel FolderBar()
+    {
+        var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 44, ColumnCount = 5, Padding = new Padding(18, 4, 18, 4) };
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        foreach (var share in new[] { 38, 30, 16, 16 }) bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, share));
+        bar.Controls.Add(new Label { Text = "Ordner", AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = CraftingTheme.Gold });
+        _folder.Picked += () => SwitchFolder(() => _store.ActiveFolder = _store.Folders[_folder.SelectedIndex].Name);
+        bar.Controls.Add(_folder);
+        bar.Controls.Add(_folderName);
+        foreach (var (text, action) in new (string, Action)[] { ("Anlegen", AddFolder), ("Löschen", DeleteFolder) })
+        {
+            var button = new CrimsonButton { Text = text, Dock = DockStyle.Fill, Font = Theme.Ui(9.5f), Margin = new Padding(3) };
+            button.Click += (_, _) => action();
+            bar.Controls.Add(button);
+        }
+        return bar;
+    }
+
+    private static string FolderText(BuildFolder f) => $"{f.Name} ({(f.Builds.Count == 1 ? "1 Build" : $"{f.Builds.Count} Builds")})";
+
+    private void AddFolder()
+    {
+        var name = _folderName.Text.Trim();
+        if (name.Length == 0) { Tell("Gib links daneben einen Namen für den neuen Ordner ein, zum Beispiel „Knight Schild“."); return; }
+        var added = false;
+        SwitchFolder(() => added = _store.Add(name));
+        if (added) _folderName.Clear();
+        else Tell("Einen Ordner mit diesem Namen gibt es schon.");
+    }
+
+    private void DeleteFolder()
+    {
+        var folder = _store.Active;
+        if (MessageBox.Show(this, $"Ordner „{folder.Name}“ mit {folder.Builds.Count} Builds und {folder.Plans.Count} Plänen löschen?", Text,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        _store.RemoveActive();
+        SaveStore();
+        LoadFolder();
+    }
+
+    private void SwitchFolder(Action change)
+    {
+        KeepState();
+        change();
+        SaveStore();
+        LoadFolder();
+    }
+
+    /// <summary>Merkt sich im Ordner, woran gerade gearbeitet wird.</summary>
+    private void KeepState() => _store.Active.Last = _current is null ? null : CurrentPlan(_planName.Text.Trim());
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        KeepState();
+        SaveStore();
+        base.OnFormClosing(e);
+    }
+
+    /// <summary>Zeigt den aktiven Ordner und macht dort weiter, wo er zuletzt stand.</summary>
+    private void LoadFolder()
+    {
+        var folder = _store.Active;
+        _folder.SetItems([.. _store.Folders.Select(FolderText)], _store.Folders.IndexOf(folder));
+        _builds.Clear();
+        foreach (var code in folder.Builds)
+            if (CraftingReference.Read(code, _data).Build is { } build) _builds.Add(build);
+
+        (_current, _chosen, _itemText, _notice) = (null, [], "", "");
+        _planName.Clear();
+        foreach (var row in _rows)
+        {
+            row.Families = [];
+            Select(row, null);
+        }
+        ListPlans();
+        if (folder.Last is { } last && _data.Parse(last.ItemText).Item is not null) Restore(last);
+        OpenStage(_current is not null ? 2 : 0);
+    }
+
+    private Panel BuildPage()
+    {
+        CrimsonButton Button(string text, Action action)
+        {
+            var button = new CrimsonButton { Text = text, Dock = DockStyle.Fill, Font = Theme.Ui(11), Margin = new Padding(3) };
+            button.Click += (_, _) => action();
+            return button;
+        }
+        var buttons = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, Height = 52 };
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        buttons.Controls.Add(Button("Build-Code einfügen", PasteItem));
+        buttons.Controls.Add(Button("Weiter zur Item-Wahl", () =>
+        {
+            if (_builds.Count > 0) OpenStage(1);
+            else Tell("Füge zuerst mindestens einen Build-Code ein. Ohne Builds geht es auch: Item im Spiel mit Strg+C kopieren und hier Strg+V drücken.");
+        }));
+        // Zuletzt hinzugefügt liegt oben.
+        return Page(_buildList, _collect, buttons);
+    }
+
+    private void OpenStage(int index)
+    {
+        for (var i = 0; i < _pages.Length; i++) _pages[i].Visible = i == index;
+        _stages.Current = index;
+        if (index == 0) ShowBuilds();
+        else if (index == 1) ShowItems();
+        else ShowPlan();
+    }
+
+    private void ShowBuilds()
+    {
+        var cards = new List<Control>();
+        if (_builds.Count == 0)
+            cards.Add(new ListCard("So geht es los",
+            [
+                new("1.  Auf poe.ninja einen Charakter aus deiner Suchliste öffnen", "", CraftingTheme.Cream),
+                new("2.  Dort den Path-of-Building-Code kopieren", "", CraftingTheme.Cream),
+                new("3.  Hier Strg+V drücken und mit weiteren Charakteren wiederholen", "", CraftingTheme.Cream),
+            ], "Je mehr Builds, desto besser zeigt sich, welche Stats am häufigsten sind. Ohne Builds geht es auch: Item im Spiel mit Strg+C kopieren und hier Strg+V drücken."));
+        cards.AddRange(_builds.Select((b, i) => new ListCard($"{i + 1}. {b.Name}", [],
+            string.Join(", ", b.Items.GroupBy(x => x.Item.Pool.Class).Select(g => g.Count() > 1 ? $"{g.Count()} × {g.Key}" : g.Key)) + (b.Skipped > 0 ? $". Nicht lesbar: {b.Skipped}" : ""),
+            remove: () =>
+            {
+                _builds.Remove(b);
+                BuildsChanged();
+            })));
+        _buildList.SetCards(cards);
+    }
+
+    private void ShowItems() => _itemList.SetCards(_builds.SelectMany(b => b.Items).GroupBy(r => r.Item.Pool.Class).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g =>
+    {
+        var pool = _data.Parse(BaseText(MostCommonBase(g), g)).Item!.Pool;
+        return new ListCard(g.Key,
+            [.. CraftingReference.Stats(g.Select(r => r.Item), pool).Take(4).Select(s =>
+                new ListCard.Row($"{(s.Target.IsPrefix ? "Präfix" : "Suffix")} {s.Target.Family.Name}", $"{s.Count} von {g.Count()}", CraftingTheme.Text))],
+            "Anklicken zeigt den Crafting-Plan mit den häufigsten Stats.", () => UseClass(g.Key));
+    }), "Unikate fehlen, weil man sie nicht craften kann.");
+
+    private static string MostCommonBase(IEnumerable<ReferenceItem> items) => items.GroupBy(r => r.Item.Base).MaxBy(g => g.Count())!.Key;
+
+    /// <summary>Weißes Item dieser Basis mit dem höchsten Item-Level der Vorbilder.</summary>
+    private static string BaseText(string name, IEnumerable<ReferenceItem> items) =>
+        $"Rarity: Normal\n{name}\n--------\nItem Level: {items.Max(r => r.Item.Level)}";
+
+    private List<ReferenceItem> OfClass(string kind) => [.. _builds.SelectMany(b => b.Items).Where(r => r.Item.Pool.Class == kind)];
+
+    /// <summary>Beginnt einen Plan mit den häufigsten Stats dieser Item-Art.</summary>
+    private void UseClass(string kind)
+    {
+        _chosen = OfClass(kind);
+        UseBase(_current?.Pool.Class == kind ? _current.Base : MostCommonBase(_chosen));
+        OpenStage(2);
+    }
+
+    private void UseBase(string name)
+    {
+        // Ein schon kopiertes eigenes Item behalten.
+        if (_current?.Base != name)
+        {
+            var text = BaseText(name, _chosen);
+            SetItem(_data.Parse(text).Item!, text);
+        }
+        SelectCommonStats();
+    }
+
+    private void SelectCommonStats()
+    {
+        SelectStats([.. CraftingReference.Choose(CraftingReference.Stats(_chosen.Select(r => r.Item), _current!.Pool), _current.Pool).Select(Saved)]);
+        ListBases();
+        ShowPlan();
+    }
+
+    /// <summary>Basen, die die Vorbilder tragen, und die eigene.</summary>
+    private void ListBases()
+    {
+        var counts = _chosen.GroupBy(r => r.Item.Base).OrderByDescending(g => g.Count()).ToList();
+        _bases = [.. counts.Select(g => g.Key)];
+        if (_current is not null && !_bases.Contains(_current.Base)) _bases.Insert(0, _current.Base);
+        _base.Visible = _chosen.Count > 0;
+        _base.SetItems([.. _bases.Select(b => counts.Find(g => g.Key == b) is { } g ? $"{b} ({g.Count()} von {_chosen.Count})" : $"{b} (dein Item)")],
+            _current is null ? -1 : _bases.IndexOf(_current.Base));
     }
 
     private sealed class SectionLabel : Control
@@ -139,7 +364,8 @@ public class CraftingForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (keyData == (Keys.Control | Keys.V)) { PasteItem(); return true; }
+        // In den Namensfeldern bleibt Strg+V gewöhnliches Einfügen.
+        if (keyData == (Keys.Control | Keys.V) && !_planName.Focused && !_folderName.Focused) { PasteItem(); return true; }
         if (keyData == Keys.Escape) { Close(); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
@@ -149,14 +375,91 @@ public class CraftingForm : Form
         string text;
         try { text = Clipboard.GetText(); }
         catch (ExternalException) { text = ""; }
-        LoadItem(text);
+        var parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length > 0 && parts.All(CraftingReference.IsCode)) foreach (var code in parts) AddBuild(code);
+        else if (PoeNinja.ParseLink(text) is not null)
+            Tell("poe.ninja erlaubt anderen Programmen nicht, Builds abzufragen. Öffne dort einen Charakter, kopiere seinen Path-of-Building-Code und füge ihn hier ein. "
+                + "Mit den Codes mehrerer Charaktere siehst du, welche Stats am häufigsten sind.");
+        else LoadItem(text);
+    }
+
+    private void Tell(string text) => MessageBox.Show(this, text, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+    /// <summary>Solange Builds gesammelt werden, darf die Zwischenablage auch außerhalb des Spiels nach Codes durchsucht werden.</summary>
+    public bool Collecting => _stages.Current == 0 && _collect.Checked;
+
+    /// <summary>Etwas wurde außerhalb des Spiels kopiert, etwa im Browser. Alles außer neuen Codes bleibt unbeachtet.</summary>
+    public void BuildCopied(string text)
+    {
+        if (CraftingReference.IsCode(text) && !_builds.Exists(b => b.Code == text.Trim())) AddBuild(text.Trim(), true);
+    }
+
+    /// <summary>Derselbe Code zählt nur einmal.</summary>
+    private void AddBuild(string code, bool quiet = false)
+    {
+        if (_builds.Exists(b => b.Code == code)) { Tell("Dieser Build ist schon dabei."); return; }
+        var (build, error) = CraftingReference.Read(code, _data);
+        if (build is null)
+        {
+            // Beim Sammeln kann jeder lange Text wie ein Code aussehen, da stört eine Meldung.
+            if (!quiet) Tell(error);
+            return;
+        }
+        _builds.Add(build);
+        BuildsChanged();
+    }
+
+    private void BuildsChanged()
+    {
+        _store.Active.Builds = [.. _builds.Select(b => b.Code)];
+        SaveStore();
+        _folder.SetItems([.. _store.Folders.Select(FolderText)], _store.Folders.IndexOf(_store.Active));
+        if (_chosen.Count > 0)
+        {
+            _chosen = OfClass(_chosen[0].Item.Pool.Class);
+            ListBases();
+        }
+        OpenStage(0);
+    }
+
+    private static SavedStat Saved(CraftTarget t) => new(t.Family.Name, t.IsPrefix, t.Family.Perfect, t.Text);
+
+    private void SelectStats(List<SavedStat> stats)
+    {
+        foreach (var rows in _rows.GroupBy(r => r.IsPrefix))
+        {
+            var side = stats.Where(s => s.IsPrefix == rows.Key).ToList();
+            foreach (var (index, row) in rows.Index()) Select(row, side.ElementAtOrDefault(index));
+        }
+    }
+
+    private ListCard ReferenceCard()
+    {
+        var stats = CraftingReference.Stats(_chosen.Select(r => r.Item), _current!.Pool);
+        return new($"{_chosen[0].Item.Pool.Class} aus deinen Builds",
+            [.. stats.Take(12).Select(s => new ListCard.Row($"{(s.Target.IsPrefix ? "Präfix" : "Suffix")} {s.Target.Text}",
+                $"{s.Count} von {_chosen.Count}", Targets().Exists(t => t.Family.Name == s.Target.Family.Name && t.IsPrefix == s.Target.IsPrefix)
+                    ? CraftingTheme.Green : CraftingTheme.Text))],
+            "Grün steht im Plan. Es fehlen Stats, die diese Basis nicht haben kann oder die es nur auf Knochen gibt. Angegeben ist jeweils die mittlere Stufe.");
     }
 
     public void LoadItem(string text)
     {
         var (item, error) = _data.Parse(text);
         if (item is null) MessageBox.Show(this, error, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
-        else SetItem(item, text);
+        else OwnItem(item, text);
+    }
+
+    /// <summary>Ein Item aus dem Spiel. Sind noch keine Stats gewählt und tragen die Builds solche Items, kommen die Stats von dort.</summary>
+    private void OwnItem(CraftItem item, string text)
+    {
+        var otherPool = _chosen.Count > 0 && _isSuggestion && _data.Bases[item.Base] != _data.Bases[_current!.Base];
+        if (_chosen.Count > 0 && _chosen[0].Item.Pool.Class != item.Pool.Class || Targets().Count == 0) _chosen = OfClass(item.Pool.Class);
+        SetItem(item, text);
+        _isSuggestion = false;
+        if (_chosen.Count > 0 && (otherPool || Targets().Count == 0)) SelectCommonStats();
+        ListBases();
+        OpenStage(2);
     }
 
     /// <summary>
@@ -167,14 +470,20 @@ public class CraftingForm : Form
     {
         if (!text.Contains("Item Level:") || text == _itemText) return;
         var (item, error) = _data.Parse(text);
-        if (item is not null && (_current is null || Targets().Count == 0 || item.Base == _current.Base)) { SetItem(item, text); return; }
+        if (item is not null && (_current is null || Targets().Count == 0 || item.Base == _current.Base
+            // Die Basis der Vorbilder ist nur ein Vorschlag, das eigene Item darf eine andere derselben Art haben.
+            || _chosen.Count > 0 && _isSuggestion && item.Pool.Class == _current.Pool.Class))
+        {
+            OwnItem(item, text);
+            return;
+        }
         _notice = item is null ? error : $"Zuletzt kopiert: {item.Base}. Der Plan gilt weiter für {_current!.Base}. Zum Wechseln hier einfügen.";
         ShowPlan();
     }
 
     private void SetItem(CraftItem item, string text)
     {
-        (_current, _itemText, _notice) = (item, text, "");
+        (_current, _itemText, _notice, _isSuggestion) = (item, text, "", true);
         _item.Text = item.Base;
         _details.Text = $"Item-Level {item.Level}, höchstens {item.Pool.MaxPerSide} Präfixe und {item.Pool.MaxPerSide} Suffixe";
         foreach (var rows in _rows.GroupBy(r => r.IsPrefix))
@@ -200,26 +509,27 @@ public class CraftingForm : Form
 
     private void ListPlans(string? selected = null)
     {
-        _saved.SetItems([.. _store.Plans.Select(p => p.Name)], _store.Plans.FindIndex(p => p.Name == selected));
-        _saved.Placeholder = _store.Plans.Count == 0 ? "Noch keine gespeichert" : "Plan öffnen";
+        _saved.SetItems([.. _store.Active.Plans.Select(p => p.Name)], _store.Active.Plans.FindIndex(p => p.Name == selected));
+        _saved.Placeholder = _store.Active.Plans.Count == 0 ? "Noch keine gespeichert" : "Plan öffnen";
     }
 
     private void OpenPlan()
     {
-        var plan = _store.Plans[_saved.SelectedIndex];
-        var (item, error) = _data.Parse(plan.ItemText);
-        if (item is null)
-        {
-            MessageBox.Show(this, error, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
+        var plan = _store.Active.Plans[_saved.SelectedIndex];
+        if (_data.Parse(plan.ItemText).Item is null) Tell("Das Item aus diesem Plan lässt sich nicht mehr lesen.");
+        else Restore(plan);
+    }
+
+    private SavedPlan CurrentPlan(string name) => new(name, _itemText, [.. Targets().Select(Saved)], _isSuggestion);
+
+    private void Restore(SavedPlan plan)
+    {
+        SetItem(_data.Parse(plan.ItemText).Item!, plan.ItemText);
         _planName.Text = plan.Name;
-        SetItem(item, plan.ItemText);
-        foreach (var rows in _rows.GroupBy(r => r.IsPrefix))
-        {
-            var stats = plan.Stats.Where(s => s.IsPrefix == rows.Key).ToList();
-            foreach (var (index, row) in rows.Index()) Select(row, stats.ElementAtOrDefault(index));
-        }
+        _isSuggestion = plan.IsSuggestion;
+        _chosen = OfClass(_current!.Pool.Class);
+        ListBases();
+        SelectStats(plan.Stats);
         ShowPlan();
     }
 
@@ -233,23 +543,24 @@ public class CraftingForm : Form
             MessageBox.Show(this, problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        SaveStore(() => _store.Put(new(name, _itemText,
-            [.. Targets().Select(t => new SavedStat(t.Family.Name, t.IsPrefix, t.Family.Perfect, t.Text))])));
+        _store.Active.Put(CurrentPlan(name));
+        SaveStore();
         ListPlans(name);
     }
 
     private void DeletePlan()
     {
         if (_saved.SelectedIndex < 0) return;
-        var name = _store.Plans[_saved.SelectedIndex].Name;
+        var name = _store.Active.Plans[_saved.SelectedIndex].Name;
         if (MessageBox.Show(this, $"„{name}“ löschen?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        SaveStore(() => _store.Remove(name));
+        _store.Active.Remove(name);
+        SaveStore();
         ListPlans();
     }
 
-    private void SaveStore(Action save)
+    private void SaveStore()
     {
-        try { save(); }
+        try { _store.Save(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show(this, $"Nicht gespeichert: {e.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -299,19 +610,10 @@ public class CraftingForm : Form
     private void ShowPlan()
     {
         var targets = Targets();
-        if (_current is null)
-        {
-            Show([
-                Card(1, new("Im Spiel kopieren", "Auf ein Item zeigen und Strg+C drücken, am besten auf ein weißes Basis-Item")),
-                Card(2, new("Hier einfügen", "Strg+V oder der rote Knopf")),
-                Card(3, new("Stats wählen", "Links die gewünschten Stats und die Mindeststufe aussuchen")),
-                Card(4, new("Nach jedem Schritt wieder kopieren", "Solange dieses Fenster offen ist, liest es jedes im Spiel kopierte Item und zeigt, was passt und was als Nächstes kommt",
-                    "Strg+Alt+C ist genauer als Strg+C, weil dann die Stufen dabeistehen.")),
-            ]);
-            return;
-        }
+        if (_current is null) return;
         var cards = new List<Control>();
         if (_notice.Length > 0) cards.Add(new ListCard("Hinweis", [], _notice));
+        if (_chosen.Count > 0) cards.Add(ReferenceCard());
         if (targets.Count == 0) cards.Add(Card(null, new("Stats wählen", "Links mindestens einen Stat aussuchen")));
         else if (CraftingPlanner.Check(_current, targets) is { } problem) cards.Add(Card(null, new("Passt nicht zusammen", problem)));
         else
@@ -328,15 +630,10 @@ public class CraftingForm : Form
                 if (Shopping(steps) is { } shopping) cards.Add(shopping);
             }
         }
-        Show(cards, "Ein sinnvoller Weg, kein garantierter und nicht immer der billigste. Chancen sind nicht berücksichtigt.");
+        _plan.SetCards(cards, "Ein sinnvoller Weg, kein garantierter und nicht immer der billigste. Chancen sind nicht berücksichtigt.");
     }
 
-    private StepCard Card(int? number, CraftStep step)
-    {
-        var card = new StepCard(number, step);
-        card.HeightChanged += Arrange;
-        return card;
-    }
+    private static StepCard Card(int? number, CraftStep step) => new(number, step);
 
     private static ListCard ItemStatus(List<(ItemMod Mod, ModVerdict Verdict)> judged, int wanted) =>
         new($"Dein Item: {judged.Count(j => j.Verdict == ModVerdict.Wanted)} von {wanted}",
@@ -366,34 +663,5 @@ public class CraftingForm : Form
         return new("Einkaufsliste", rows, "Für einen Durchlauf ohne Fehlversuch, ohne die Basis. In der Praxis brauchst du von den zufälligen Schritten deutlich mehr. "
             + (league is not null ? $"Durchschnitt der Währungsbörse, Liga {league.League}, Stand {_pricesFor.ToLocalTime():HH:mm} Uhr, ohne Gewähr. {_priceError}"
                 : _priceError.Length > 0 ? _priceError : "Preise werden geladen…"));
-    }
-
-    private void Show(List<Control> cards, string footer = "")
-    {
-        _plan.SuspendLayout();
-        foreach (var old in _plan.Controls.Cast<Control>().ToList()) old.Dispose();
-        _plan.AutoScrollPosition = Point.Empty;
-        foreach (var card in cards) _plan.Controls.Add(card);
-        if (footer.Length > 0) _plan.Controls.Add(new Label { Text = footer, Font = Theme.Ui(9), ForeColor = CraftingTheme.Muted });
-        _plan.ResumeLayout();
-        Arrange();
-    }
-
-    private void Arrange()
-    {
-        // Platz für die Bildlaufleiste immer freihalten, sonst springt die Breite beim Aufklappen.
-        var width = _plan.Width - SystemInformation.VerticalScrollBarWidth - LogicalToDeviceUnits(4);
-        if (width <= LogicalToDeviceUnits(120)) return;
-        _plan.SuspendLayout();
-        var y = _plan.AutoScrollPosition.Y + LogicalToDeviceUnits(4);
-        foreach (Control control in _plan.Controls)
-        {
-            var height = control is StepCard card ? card.MeasureHeight(width)
-                : control is ListCard list ? list.MeasureHeight(width)
-                : TextRenderer.MeasureText(control.Text, control.Font, new Size(width, int.MaxValue), TextFormatFlags.WordBreak).Height;
-            control.SetBounds(0, y, width, height);
-            y += height + LogicalToDeviceUnits(8);
-        }
-        _plan.ResumeLayout();
     }
 }

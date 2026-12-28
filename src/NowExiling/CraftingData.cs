@@ -50,7 +50,8 @@ public class CraftingData
     }
 
     /// <summary>Liest den im Spiel mit Strg+C kopierten Text. Bei Fehlern ist Item null und Error sagt, warum.</summary>
-    public (CraftItem? Item, string Error) Parse(string text)
+    /// <param name="loose">Unbekannte Stats weglassen und verschobene Werte der nächsten Stufe zuordnen, statt einen Fehler zu melden.</param>
+    public (CraftItem? Item, string Error) Parse(string text, bool loose = false)
     {
         var lines = text.Split('\n').Select(l => l.Trim()).ToList();
         string? Value(string key) => lines.Find(l => l.StartsWith(key))?[key.Length..].Trim();
@@ -76,7 +77,7 @@ public class CraftingData
         List<ItemMod>? mods = [];
         if (kind != CraftRarity.Normal)
         {
-            (mods, var error) = CraftingItemReader.Read(lines, pool);
+            (mods, var error) = CraftingItemReader.Read(lines, pool, loose);
             if (mods is null) return (null, error);
         }
         var quality = lines.Select(l => Regex.Match(l, @"^Quality.*?\+(\d+)%")).FirstOrDefault(m => m.Success);
@@ -86,7 +87,7 @@ public class CraftingData
         }, "");
     }
 
-    private string? FindBase(string name, CraftRarity rarity)
+    internal string? FindBase(string name, CraftRarity rarity)
     {
         if (Bases.ContainsKey(name)) return name;
         // Items mit Qualität heißen „Superior …“.

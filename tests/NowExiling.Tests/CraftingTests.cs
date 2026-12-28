@@ -369,14 +369,96 @@ public class CraftingTests
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "neu", "plans.json");
         var store = CraftingStore.Load(path);
-        store.Put(new("Ring", "alt", []));
-        store.Put(new("ring", "neu", [new("+# to maximum Life", true, false, "+(1-2) to maximum Life")]));
-        var plan = Assert.Single(CraftingStore.Load(path).Plans);
+        store.Active.Put(new("Ring", "alt", []));
+        store.Active.Put(new("ring", "neu", [new("+# to maximum Life", true, false, "+(1-2) to maximum Life")]));
+        store.Save();
+        store = CraftingStore.Load(path);
+        var plan = Assert.Single(store.Active.Plans);
         Assert.Equal(("neu", "+(1-2) to maximum Life"), (plan.ItemText, plan.Stats[0].Tier));
-        store.Remove("RING");
-        Assert.Empty(CraftingStore.Load(path).Plans);
+        store.Active.Remove("RING");
+        Assert.Empty(store.Active.Plans);
         File.WriteAllText(path, "{ kaputt");
-        Assert.Empty(CraftingStore.Load(path).Plans);
+        Assert.Empty(CraftingStore.Load(path).Active.Plans);
         Assert.True(File.Exists(path + ".defekt"));
+    }
+
+    private static string Code(params string[] items)
+    {
+        using var packed = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal, true))
+            zip.Write(Encoding.UTF8.GetBytes("<PathOfBuilding2><Build level=\"95\" className=\"Warrior\" ascendClassName=\"Smith of Kitava\"/><Items>" + string.Concat(items.Select((t, i) => $"<Item id=\"{i}\">\n{t}\n<ModRange id=\"1\" range=\"0.5\"/></Item>")) + "</Items></PathOfBuilding2>"));
+        return Convert.ToBase64String(packed.ToArray()).Replace('+', '-').Replace('/', '_');
+    }
+
+    private const string Ring = "Rarity: RARE\nDoom Loop\nSapphire Ring\nUnique ID: abc\nItem Level: 81\nQuality: 20\nLevelReq: 60\nImplicits: 2\n{enchant}{rune}+5 to Strength\n{tags:cold}{range:0.5}+(20-30)% to Cold Resistance\n";
+
+    [Fact]
+    public void Reads_rare_items_from_a_build_code()
+    {
+        var code = Code(Ring + "{range:1}+(100-119) to maximum Life\n{desecrated}+44% to Fire Resistance\n12% increased Unsinn\nCorrupted",
+            "Rarity: UNIQUE\nSvalinn\nCrescent Targe\nImplicits: 0\n+50 to maximum Life",
+            "Rarity: MAGIC\nUltimate Life Flask of the Abundant\nImplicits: 0\n30% increased Charges");
+        Assert.True(CraftingReference.IsCode(code));
+        var build = CraftingReference.Read(code, Data).Build!;
+        var items = build.Items;
+        Assert.Equal(("Smith of Kitava, Level 95", 1, 0), (build.Name, items.Count, build.Skipped));
+        Assert.Equal(("Doom Loop", "Sapphire Ring", 81), (items[0].Name, items[0].Item.Base, items[0].Item.Level));
+        Assert.Equal(["+# to maximum Life", "+#% to Fire Resistance"], items[0].Item.Mods.Select(m => m.Family!.Name).Order());
+        Assert.True(items[0].Item.Mods.Single(m => m.Family!.Group == "FireResistance").Desecrated);
+    }
+
+    [Fact]
+    public void Values_beyond_every_tier_count_as_the_best_reached()
+    {
+        var items = CraftingReference.Read(Code(Ring + "+400 to maximum Life\n+30% to Fire Resistance"), Data).Build!.Items;
+        var life = items[0].Item.Mods.Single(m => m.Family!.Name == "+# to maximum Life");
+        Assert.Equal(life.Family!.Tiers[0].Level, life.Level);
+    }
+
+    [Fact]
+    public void Most_common_stats_of_several_builds_become_targets()
+    {
+        var items = new[] { "+80 to maximum Life\n+44% to Fire Resistance", "+80 to maximum Life\n+30% to Cold Resistance", "+80 to maximum Life\n+44% to Fire Resistance\n+30 to Dexterity" }
+            .SelectMany(mods => CraftingReference.Read(Code(Ring + mods), Data).Build!.Items).Select(r => r.Item).ToList();
+        var ring = Parsed("Ruby Ring", 82);
+        var stats = CraftingReference.Stats(items, ring.Pool);
+        Assert.Equal([3, 2, 1, 1], stats.Select(s => s.Count));
+        Assert.Equal(("+# to maximum Life", true), (stats[0].Target.Family.Name, stats[0].Target.IsPrefix));
+        var chosen = CraftingReference.Choose(stats, ring.Pool);
+        Assert.Null(CraftingPlanner.Check(ring, chosen));
+        Assert.Equal(4, chosen.Count);
+        Assert.NotEmpty(CraftingPlanner.Plan(ring, chosen));
+    }
+
+    [Fact]
+    public void Broken_codes_are_rejected()
+    {
+        Assert.False(CraftingReference.IsCode("https://poe.ninja/poe2/builds/x?class=Knight"));
+        Assert.Contains("kein lesbarer", CraftingReference.Read(new string('A', 200), Data).Error);
+        Assert.Contains("kein lesbarer", CraftingReference.Read(Code(Ring)[..150], Data).Error);
+        Assert.Contains("keine magischen", CraftingReference.Read(Code("Rarity: UNIQUE\nX\nY"), Data).Error);
+    }
+
+    [Fact]
+    public void Folders_keep_their_builds_apart()
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "plans.json");
+        // Datei aus der Zeit vor den Ordnern.
+        File.WriteAllText(path, """{"Plans":[{"Name":"Alt","ItemText":"x","Stats":[]}],"League":"L"}""");
+        var store = CraftingStore.Load(path);
+        Assert.Equal("Alt", Assert.Single(store.Active.Plans).Name);
+        store.Active.Builds.Add("a");
+        Assert.True(store.Add("Monk"));
+        Assert.False(store.Add("monk"));
+        store.Active.Builds.Add("b");
+        store.Save();
+
+        store = CraftingStore.Load(path);
+        Assert.Equal(("Monk", "b"), (store.Active.Name, Assert.Single(store.Active.Builds)));
+        store.RemoveActive();
+        Assert.Equal(("Mein Build", "a"), (store.Active.Name, Assert.Single(store.Active.Builds)));
+        Assert.Single(store.Active.Plans);
+        store.RemoveActive();
+        Assert.Empty(store.Active.Builds);
     }
 }
