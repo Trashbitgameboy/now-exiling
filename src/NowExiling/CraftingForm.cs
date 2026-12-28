@@ -26,6 +26,7 @@ public class CraftingForm : Form
     private readonly Panel[] _pages;
     private readonly CraftingStore _store = CraftingStore.Load(Path.Combine(Settings.Folder, "crafting-plans.json"));
     private readonly PickField _saved = new(false) { Placeholder = "Plan öffnen", Dock = DockStyle.Top, Height = 28, Margin = new Padding(3, 2, 3, 5) };
+    private readonly PickField _unit = new(false) { Dock = DockStyle.Top, Height = 28, Margin = new Padding(3, 2, 3, 5) };
     private readonly PickField _league = new(false) { Placeholder = "Noch keine Preise geladen", Dock = DockStyle.Top, Height = 28, Margin = new Padding(3, 2, 3, 5) };
     private readonly TextBox _planName = new()
     {
@@ -103,12 +104,27 @@ public class CraftingForm : Form
         side.Controls.Add(buttons);
         side.Controls.Add(Section("Liga für Preise und Handel"));
         side.Controls.Add(_league);
+        side.Controls.Add(Section("Preise anzeigen in"));
+        side.Controls.Add(_unit);
         var topMost = new ToggleSwitch { Text = "Fenster immer im Vordergrund", Dock = DockStyle.Top, Height = 30, ForeColor = CraftingTheme.Text, Margin = new Padding(3, 12, 3, 0) };
         topMost.CheckedChanged += (_, _) => TopMost = topMost.Checked;
         side.Controls.Add(topMost);
         _saved.Picked += OpenPlan;
         _league.Picked += () => { _store.League = _prices[_league.SelectedIndex].League; SaveStore(); ShowPlan(); };
         _league.Enabled = false;
+        // Reihenfolge wie in PriceUnit.
+        _unit.SetItems(["Exalted und Chaos Orbs", "Exalted Orbs", "Chaos Orbs", "Divine Orbs"], (int)_store.PriceUnit);
+        _unit.Picked += () =>
+        {
+            _store.PriceUnit = (PriceUnit)_unit.SelectedIndex;
+            SaveStore();
+            // Die Einkaufsliste steht ganz unten und soll dabei im Blick bleiben.
+            var scroll = _plan.AutoScrollPosition;
+            ShowPlan();
+            // Ohne neues Layout kennt die Liste die Höhe der neuen Karten noch nicht.
+            _plan.PerformLayout();
+            _plan.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
+        };
         ListPlans();
 
         var crafting = new Panel { Dock = DockStyle.Fill };
@@ -721,14 +737,15 @@ public class CraftingForm : Form
         var lines = CraftingPrices.List(steps, league, _data.Currency);
         if (lines.Count == 0) return null;
         var rows = lines.OrderByDescending(l => l.Price * l.Count ?? 0).Select(l => new ListCard.Row(
-            $"{(l.UpTo ? "bis zu " : "")}{l.Count} × {l.Name}", league is null ? "" : l.Price is { } p ? CraftingPrices.Format(p * l.Count, league) : "kein Preis",
+            $"{(l.UpTo ? "bis zu " : "")}{l.Count} × {l.Name}", league is null ? "" : l.Price is { } p ? CraftingPrices.Format(p * l.Count, league, _store.PriceUnit) : "kein Preis",
             CraftingTheme.Text)).ToList();
         if (league is not null)
         {
             var total = lines.Sum(l => l.Price * l.Count ?? 0);
             var divine = league.InExalted.GetValueOrDefault("Divine Orb");
-            rows.Add(new("Zusammen etwa", CraftingPrices.Format(total, league), CraftingTheme.Gold));
-            if (divine > 0 && total >= divine) rows.Add(new("", $"{CraftingPrices.Amount(total / divine)} div", CraftingTheme.Gold));
+            rows.Add(new("Zusammen etwa", CraftingPrices.Format(total, league, _store.PriceUnit), CraftingTheme.Gold));
+            if (_store.PriceUnit != PriceUnit.Divine && divine > 0 && total >= divine)
+                rows.Add(new("", CraftingPrices.Format(total, league, PriceUnit.Divine), CraftingTheme.Gold));
         }
         return new("Einkaufsliste", rows, "Für einen Durchlauf ohne Fehlversuch, ohne die Basis. In der Praxis brauchst du von den zufälligen Schritten deutlich mehr. "
             + (league is not null ? $"Durchschnitt der Währungsbörse, Liga {league.League}, Stand {_pricesFor.ToLocalTime():HH:mm} Uhr, ohne Gewähr. {_priceError}"
