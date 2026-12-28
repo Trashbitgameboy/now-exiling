@@ -126,6 +126,7 @@ public class CraftingForm : Form
         Controls.Add(FolderBar());
         Controls.Add(new CraftingHeader { Text = "Crafting-Reihenfolge", Dock = DockStyle.Top, Height = 76 });
         LoadFolder();
+        Corruption.Attach(this);
         Shown += (_, _) => ShowBuilds();
     }
 

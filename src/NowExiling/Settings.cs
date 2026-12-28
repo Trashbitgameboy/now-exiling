@@ -13,6 +13,8 @@ public class Settings
     public bool ShowDeaths { get; set; } = true;
     public bool AutoUpdate { get; set; } = true;
     public bool BugReports { get; set; } = true;
+    /// <summary>Alle Fenster mit Corruption überziehen, nur zum Spaß.</summary>
+    public bool Corrupted { get; set; }
     /// <summary>Eigener Schlüssel von api.imgbb.com. Ohne ihn werden keine Screenshots hochgeladen.</summary>
     public string ImgBbKey { get; set; } = "";
     public CharacterTracker Poe1 { get; set; } = new();

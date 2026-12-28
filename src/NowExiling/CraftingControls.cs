@@ -85,10 +85,22 @@ internal static class CraftingTheme
         control.HandleCreated += (_, _) => SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
 }
 
-/// <summary>Kopfzeile mit Titel und Verzierung.</summary>
+/// <summary>Kopfzeile mit Titel, Verzierung und dem Knopf für die Corruption.</summary>
 internal sealed class CraftingHeader : Control
 {
-    public CraftingHeader() => DoubleBuffered = ResizeRedraw = true;
+    private readonly CorruptionButton _corruption = new();
+
+    public CraftingHeader()
+    {
+        DoubleBuffered = ResizeRedraw = true;
+        Controls.Add(_corruption);
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        _corruption.Location = new Point(Width - _corruption.Width - LogicalToDeviceUnits(22), (Height - _corruption.Height) / 2);
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {

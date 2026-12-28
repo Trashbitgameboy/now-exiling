@@ -57,6 +57,12 @@ Hochgeladen werden mit F8 aufgenommene Bilder, die höchstens 5 Minuten alt sind
 sofort nach `/bug`, also vor dem Absenden des Beitrags. Jeder mit dem Link kann sie sehen, auch sichtbaren Chat.
 Die Links zum Löschen stehen in `%APPDATA%\now-exiling\uploads.txt`.
 
+### Corruption
+
+Nur zum Spaß: Der runde rote Knopf oben rechts in jedem Fenster (oder *Corruption* im Tray-Menü) lässt rote Ranken über alle
+Fenster des Programms wachsen, wie auf den Karten in Path of Exile 2. Klicks gehen hindurch, noch ein Druck auf den Knopf
+lässt sie wieder verschwinden. Das Programm merkt sich die Einstellung.
+
 ### Crafting-Reihenfolge (Path of Exile 2)
 
 Im Tray-Menü *Crafting-Reihenfolge* öffnen. Das Fenster hat drei Schritte:

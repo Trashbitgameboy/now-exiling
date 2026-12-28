@@ -62,16 +62,23 @@ public class SettingsForm : Form
         {
             ColumnCount = 1, AutoSize = true, Padding = new Padding(28, 22, 28, 28), BackColor = Theme.Background,
         };
-        layout.Controls.Add(new Label
+        var title = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+        title.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        title.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        title.Controls.Add(new Label
         {
             Text = "Now Exiling", AutoSize = true, Margin = Padding.Empty,
             ForeColor = Theme.Bright, Font = Theme.Ui(18, FontStyle.Bold),
         });
-        layout.Controls.Add(new Label
+        var corruption = new CorruptionButton { Anchor = AnchorStyles.Right, Margin = Padding.Empty };
+        title.Controls.Add(corruption);
+        title.SetRowSpan(corruption, 2);
+        title.Controls.Add(new Label
         {
             Text = "Discord-Status für Path of Exile", AutoSize = true, Margin = new Padding(2, 0, 0, 0),
             ForeColor = Theme.Muted,
         });
+        layout.Controls.Add(title);
         layout.Controls.Add(new Label { Text = "Accountname", AutoSize = true, Margin = new Padding(0, 24, 0, 6) });
         layout.Controls.Add(_account);
         layout.Controls.Add(_showArea);
@@ -87,6 +94,7 @@ public class SettingsForm : Form
         layout.Controls.Add(_imgBbKey);
         layout.Controls.Add(ok);
         Controls.Add(layout);
+        Corruption.Attach(this);
 
         FormClosed += (_, _) =>
         {
