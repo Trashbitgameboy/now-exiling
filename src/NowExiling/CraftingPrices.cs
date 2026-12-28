@@ -4,6 +4,9 @@ using System.Text.Json;
 
 namespace NowExiling;
 
+/// <summary>Währung, in der die Einkaufsliste rechnet.</summary>
+public enum PriceUnit { ExaltedAndChaos, Exalted, Chaos, Divine }
+
 /// <summary>Eine Zeile der Einkaufsliste. Price ist der Preis je Stück in Exalted Orbs, null wenn unbekannt.</summary>
 public record ShoppingLine(string Name, int Count, double? Price, bool UpTo = false);
 
@@ -112,10 +115,25 @@ public static class CraftingPrices
     /// <summary>Höchstzahl für 20 % Qualität. Je nach Item gibt einer mehr als 1 %, die genauen Werte sind nicht belegt.</summary>
     private const int CatalystsForFullQuality = 20;
 
-    /// <summary>Preis in Exalted und Chaos Orbs. Chaos fehlt, wenn die Börse dafür keinen Kurs hat.</summary>
-    public static string Format(double exalted, LeaguePrices prices) =>
-        $"{Amount(exalted)} ex" + (prices.InExalted.GetValueOrDefault("Chaos Orb") is > 0 and var chaos ? $" / {Amount(exalted / chaos)} chaos" : "");
+    /// <summary>Preis in der gewählten Währung. Hat die Börse dafür keinen Kurs, steht er in Exalted Orbs da.</summary>
+    public static string Format(double exalted, LeaguePrices prices, PriceUnit unit)
+    {
+        var chaos = prices.InExalted.GetValueOrDefault("Chaos Orb");
+        var divine = prices.InExalted.GetValueOrDefault("Divine Orb");
+        return unit switch
+        {
+            PriceUnit.Divine when divine > 0 => $"{Amount(exalted / divine, 2)} div",
+            PriceUnit.Chaos when chaos > 0 => $"{Amount(exalted / chaos)} chaos",
+            PriceUnit.ExaltedAndChaos when chaos > 0 => $"{Amount(exalted)} ex / {Amount(exalted / chaos)} chaos",
+            _ => $"{Amount(exalted)} ex",
+        };
+    }
 
-    public static string Amount(double value) =>
-        value is > 0 and < 0.1 ? "<0,1" : value.ToString(value < 10 ? "0.#" : "N0", CultureInfo.GetCultureInfo("de-DE"));
+    /// <param name="digits">Nachkommastellen für Werte unter 10.</param>
+    private static string Amount(double value, int digits = 1)
+    {
+        var german = CultureInfo.GetCultureInfo("de-DE");
+        var smallest = Math.Pow(10, -digits);
+        return value > 0 && value < smallest ? $"<{smallest.ToString(german)}" : value.ToString(value < 10 ? "0." + new string('#', digits) : "N0", german);
+    }
 }

@@ -31,13 +31,14 @@ public class BuildFolder
     public void Remove(string name) => Plans.RemoveAll(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase));
 }
 
-/// <summary>Ordner mit Builds und Plänen und die Liga für die Preise, in einer eigenen Datei neben den Einstellungen.</summary>
+/// <summary>Ordner mit Builds und Plänen und Liga und Währung für die Preise, in einer eigenen Datei neben den Einstellungen.</summary>
 public class CraftingStore
 {
     /// <summary>Nie leer.</summary>
     public List<BuildFolder> Folders { get; set; } = [];
     public string? ActiveFolder { get; set; }
     public string? League { get; set; }
+    public PriceUnit PriceUnit { get; set; }
 
     /// <summary>Pläne aus der Zeit vor den Ordnern, wandern beim Laden in den ersten.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

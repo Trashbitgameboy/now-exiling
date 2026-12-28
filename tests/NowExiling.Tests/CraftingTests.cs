@@ -550,13 +550,20 @@ public class CraftingTests
     }
 
     [Theory]
-    [InlineData(1250, "1.250 ex / 500 chaos")]
-    [InlineData(0.2, "0,2 ex / <0,1 chaos")]
-    [InlineData(0, "0 ex / 0 chaos")]
-    public void Prices_show_exalted_and_chaos(double exalted, string text) =>
-        Assert.Equal(text, CraftingPrices.Format(exalted, new("Test", new Dictionary<string, double> { ["Chaos Orb"] = 2.5 })));
+    [InlineData(1250, PriceUnit.ExaltedAndChaos, "1.250 ex / 500 chaos")]
+    [InlineData(0.2, PriceUnit.ExaltedAndChaos, "0,2 ex / <0,1 chaos")]
+    [InlineData(0, PriceUnit.ExaltedAndChaos, "0 ex / 0 chaos")]
+    [InlineData(1250, PriceUnit.Exalted, "1.250 ex")]
+    [InlineData(1250, PriceUnit.Chaos, "500 chaos")]
+    [InlineData(1250, PriceUnit.Divine, "3,13 div")]
+    [InlineData(1, PriceUnit.Divine, "<0,01 div")]
+    public void Prices_show_the_chosen_currency(double exalted, PriceUnit unit, string text) =>
+        Assert.Equal(text, CraftingPrices.Format(exalted, new("Test", new Dictionary<string, double> { ["Chaos Orb"] = 2.5, ["Divine Orb"] = 400 }), unit));
 
-    [Fact]
-    public void Prices_without_a_chaos_rate_show_only_exalted() =>
-        Assert.Equal("12 ex", CraftingPrices.Format(12, new("Test", new Dictionary<string, double>())));
+    [Theory]
+    [InlineData(PriceUnit.ExaltedAndChaos)]
+    [InlineData(PriceUnit.Chaos)]
+    [InlineData(PriceUnit.Divine)]
+    public void Prices_without_a_rate_fall_back_to_exalted(PriceUnit unit) =>
+        Assert.Equal("12 ex", CraftingPrices.Format(12, new("Test", new Dictionary<string, double>()), unit));
 }

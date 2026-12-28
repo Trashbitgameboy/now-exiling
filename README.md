@@ -85,7 +85,7 @@ die Stufen dabeistehen. Der Text wird nur auf dem eigenen Rechner ausgewertet. I
 Der Plan rechnet mit geblockten Stats: Ist eine Seite voll, spart er das Omen für die andere, und Fehltreffer auf freien
 Plätzen gelten als Platzhalter. Pläne lassen sich mit Namen speichern (`%APPDATA%\now-exiling\crafting-plans.json`).
 
-Die Einkaufsliste gilt für einen Durchlauf ohne Fehlversuch und nennt jeden Preis in Exalted und Chaos Orbs. Die Preise sind Durchschnittswerte der Währungsbörse aus den
+Die Einkaufsliste gilt für einen Durchlauf ohne Fehlversuch und nennt jeden Preis in Exalted und Chaos Orbs oder nur in einer Währung deiner Wahl, auch in Divine Orbs. Die Preise sind Durchschnittswerte der Währungsbörse aus den
 [offenen Daten](https://www.pathofexile.com/developer/docs) von Grinding Gear Games. Dafür lädt das Programm höchstens einmal
 je Stunde zwei Dateien von `web.poecdn.com`, sobald ein Plan zu sehen ist.
 
