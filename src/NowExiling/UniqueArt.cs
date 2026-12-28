@@ -1,7 +1,7 @@
 namespace NowExiling;
 
 /// <summary>
-/// Bilder der Unikate. Sie gehören Grinding Gear Games und liegen deshalb nicht im Programm, sondern werden bei Bedarf von
+/// Bilder der Unikate und des Vaal Orb. Sie gehören Grinding Gear Games und liegen deshalb nicht im Programm, sondern werden bei Bedarf von
 /// RePoE geladen, woher auch die Stats stammen, und auf dem Rechner behalten.
 /// </summary>
 internal static class UniqueArt

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 namespace NowExiling;
@@ -292,11 +293,15 @@ internal sealed class CorruptionLayer : Form
     private static extern bool DeleteDC(IntPtr dc);
 }
 
-/// <summary>Runder Knopf, der die Corruption in allen Fenstern an- und ausschaltet.</summary>
+/// <summary>
+/// Schaltet die Corruption in allen Fenstern an und aus. Zeigt den Vaal Orb aus dem Spiel, der wie die Bilder der Unikate
+/// erst geladen wird. Ohne Internet bleibt es bei einem selbst gezeichneten Knopf.
+/// </summary>
 internal sealed class CorruptionButton : CheckBox
 {
     private static readonly ToolTip Tip = new();
     private bool _hover;
+    private Bitmap? _vaalOrb;
 
     public CorruptionButton()
     {
@@ -305,12 +310,19 @@ internal sealed class CorruptionButton : CheckBox
         BackColor = Color.Transparent;
         AutoSize = false;
         AutoCheck = false;
-        Size = new Size(44, 44);
+        Size = new Size(52, 52);
         Cursor = Cursors.Hand;
         AccessibleName = "Corruption";
         Tip.SetToolTip(this, "Corruption");
         Checked = Corruption.Active;
         Corruption.Changed += Sync;
+        LoadOrb();
+    }
+
+    private async void LoadOrb()
+    {
+        _vaalOrb = await UniqueArt.Load("Art/2DItems/Currency/CurrencyVaal");
+        if (!IsDisposed) Invalidate();
     }
 
     private void Sync() => Checked = Corruption.Active;
@@ -335,6 +347,32 @@ internal sealed class CorruptionButton : CheckBox
         var g = e.Graphics;
         OnPaintBackground(e);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (_vaalOrb is not null) DrawVaalOrb(g, _vaalOrb);
+        else DrawSwirl(g);
+        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle);
+    }
+
+    /// <summary>Glüht, solange die Corruption an ist, sonst etwas dunkler.</summary>
+    private void DrawVaalOrb(Graphics g, Bitmap image)
+    {
+        if (Checked)
+        {
+            using var path = new GraphicsPath();
+            path.AddEllipse(ClientRectangle);
+            using var glow = new PathGradientBrush(path) { CenterColor = Color.FromArgb(255, 235, 30, 24), SurroundColors = [Color.Transparent], FocusScales = new PointF(0.45f, 0.45f) };
+            g.FillPath(glow, path);
+        }
+        var light = Checked ? 1.15f : _hover ? 1.05f : 0.78f;
+        using var tint = new ImageAttributes();
+        tint.SetColorMatrix(new ColorMatrix { Matrix00 = light, Matrix11 = light, Matrix22 = light });
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        var size = Math.Min(Width, Height) * (_hover ? 0.96f : 0.88f);
+        var area = Rectangle.Round(new RectangleF((Width - size) / 2, (Height - size) / 2, size, size));
+        g.DrawImage(image, area, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, tint);
+    }
+
+    private void DrawSwirl(Graphics g)
+    {
         var size = Math.Min(Width, Height) - 4f;
         var orb = new RectangleF((Width - size) / 2, (Height - size) / 2, size, size);
         using var path = new GraphicsPath();

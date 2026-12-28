@@ -107,9 +107,10 @@ Die Stats stammen aus [RePoE](https://repoe-fork.github.io/poe2/) (Version 1.0.1
 
 *Enthalten in Versionen nach v0.3.1.*
 
-Nur zum Spaß: Der runde rote Knopf oben rechts in jedem Fenster (oder *Corruption* im Tray-Menü) lässt an den Rändern aller
+Nur zum Spaß: Der Vaal Orb oben rechts in jedem Fenster (oder *Corruption* im Tray-Menü) lässt an den Rändern aller
 Fenster des Programms rote Ranken wachsen, wie auf den Karten in Path of Exile 2. Texte und Knöpfe bleiben frei, noch ein Druck auf den Knopf
-lässt sie wieder verschwinden. Das Programm merkt sich die Einstellung.
+lässt sie wieder verschwinden. Das Programm merkt sich die Einstellung. Das Bild des Vaal Orb gehört Grinding Gear Games und wird wie die
+Bilder der Unikate geladen, ohne Internet erscheint ein selbst gezeichneter Knopf wie hier:
 
 ![Crafting-Fenster und Einstellungen, von roten Ranken überwuchert](docs/images/corruption.png)
 
