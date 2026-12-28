@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -721,16 +720,15 @@ public class CraftingForm : Form
         var league = League;
         var lines = CraftingPrices.List(steps, league, _data.Currency);
         if (lines.Count == 0) return null;
-        var culture = CultureInfo.GetCultureInfo("de-DE");
-        string Amount(double value) => value.ToString(value < 10 ? "0.#" : "N0", culture);
         var rows = lines.OrderByDescending(l => l.Price * l.Count ?? 0).Select(l => new ListCard.Row(
-            $"{(l.UpTo ? "bis zu " : "")}{l.Count} × {l.Name}", league is null ? "" : l.Price is { } p ? p * l.Count < 0.1 ? "unter 0,1 ex" : $"{Amount(p * l.Count)} ex" : "kein Preis",
+            $"{(l.UpTo ? "bis zu " : "")}{l.Count} × {l.Name}", league is null ? "" : l.Price is { } p ? CraftingPrices.Format(p * l.Count, league) : "kein Preis",
             CraftingTheme.Text)).ToList();
         if (league is not null)
         {
             var total = lines.Sum(l => l.Price * l.Count ?? 0);
             var divine = league.InExalted.GetValueOrDefault("Divine Orb");
-            rows.Add(new("Zusammen etwa", $"{Amount(total)} ex{(divine > 0 && total >= divine ? $" ({Amount(total / divine)} div)" : "")}", CraftingTheme.Gold));
+            rows.Add(new("Zusammen etwa", CraftingPrices.Format(total, league), CraftingTheme.Gold));
+            if (divine > 0 && total >= divine) rows.Add(new("", $"{CraftingPrices.Amount(total / divine)} div", CraftingTheme.Gold));
         }
         return new("Einkaufsliste", rows, "Für einen Durchlauf ohne Fehlversuch, ohne die Basis. In der Praxis brauchst du von den zufälligen Schritten deutlich mehr. "
             + (league is not null ? $"Durchschnitt der Währungsbörse, Liga {league.League}, Stand {_pricesFor.ToLocalTime():HH:mm} Uhr, ohne Gewähr. {_priceError}"
