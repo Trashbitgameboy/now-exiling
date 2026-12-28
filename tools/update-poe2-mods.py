@@ -125,12 +125,59 @@ def plain(text):
     return re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", text).replace("\n", " / ")
 
 
+NUMBER = r"(-?[\d.]+|\(-?[\d.]+-[\d.]+\))"
+
+
+def trade_stats(translations):
+    """Stat aus den Spieldaten -> {Nummer auf der Handelsseite: Text dort}."""
+    result = {}
+    for entry in translations:
+        for stat in entry["ids"]:
+            result.setdefault(stat, {}).update({t["id"]: t["text"] for t in entry.get("trade_stats", []) if t["type"] == "explicit"})
+    return result
+
+
+def low(text):
+    """Kleinster Wert aus 5 oder (5-8), bei „reduced“ steht der größere vorn."""
+    return min(float(v) for v in re.fullmatch(r"\(?(-?[\d.]+)(?:-([\d.]+)\))?", text).groups() if v)
+
+
+def trade(mod):
+    """Je Zeile des Stats die Nummern auf der Handelsseite und der kleinste Wert, bei zwei Zahlen wie dort deren Mittel."""
+    known = {number: text for stat in mod["stats"] for number, text in TRADE.get(stat["id"], {}).items()}
+    lines = plain(mod["text"]).split(" / ")
+    result = []
+    for line in lines:
+        for sign, text in ((1, line), (-1, line.replace("reduced", "increased"))):
+            hits = {number: match for number, wanted in known.items()
+                    if (match := re.fullmatch(re.escape(wanted.replace("+", "")).replace(r"\#", NUMBER), text.replace("+", "")))}
+            if hits:
+                break
+        if hits:
+            values = [low(v) for v in next(iter(hits.values())).groups()]
+        elif len(lines) == len(known) == 1:
+            # Die Handelsseite nennt nur die Einzahl, etwa „Loads an additional bolt“.
+            hits, sign, values = known, 1, [low(v) for v in re.findall(NUMBER, line)[:1]]
+        else:
+            continue
+        value = round(sign * sum(values) / len(values), 2) if values else 0
+        result.append((",".join(sorted(hits)), int(value) if value == int(value) else value))
+    return result
+
+
 def family(item_class, tiers, mods, used):
     entries = sorted(((mods[key]["required_level"], key) for key in tiers), reverse=True)
     first = mods[entries[0][1]]
     # „no_…“-Schlagworte sperren auf Zaubererwaffen Stats anderer Elemente.
     blocked = {w["tag"] for w in first["spawn_weights"] if w["weight"] == 0 and w["tag"].startswith("no_")}
     result = {"Group": first["groups"][0], "Tiers": [{"Level": level, "Text": plain(mods[key]["text"])} for level, key in entries]}
+    # Stufen mit anderem Wortlaut, etwa Einzahl statt Mehrzahl, haben auf der Handelsseite trotzdem dieselbe Nummer.
+    traded = [trade(mods[key]) for _, key in entries]
+    if traded[0]:
+        result["Trade"] = [numbers for numbers, _ in traded[0]]
+        for tier, values in zip(result["Tiers"], traded):
+            assert len(values) == len(traded[0]), tier
+            tier["Trade"] = [value for _, value in values]
     if first["adds_tags"]:
         result["Blocks"] = sorted(first["adds_tags"])
     if blocked:
@@ -156,8 +203,12 @@ def perfect(item_class, side, mods):
             yield {**family(item_class, [key], mods, set()), "Essence": essence, "Perfect": True}
 
 
+TRADE = {}
+
+
 def main():
     mods, bases, by_base = load("mods"), load("base_items"), load("mods_by_base")
+    TRADE.update(trade_stats(load("stat_translations/stat_descriptions")))
     pools, pool_index, names, used = [], {}, {}, set()
     for item_class in CLASSES:
         for group in by_base[item_class].values():

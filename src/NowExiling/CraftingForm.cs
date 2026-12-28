@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -101,7 +102,7 @@ public class CraftingForm : Form
             buttons.Controls.Add(button);
         }
         side.Controls.Add(buttons);
-        side.Controls.Add(Section("Liga für die Preise"));
+        side.Controls.Add(Section("Liga für Preise und Handel"));
         side.Controls.Add(_league);
         var topMost = new ToggleSwitch { Text = "Fenster immer im Vordergrund", Dock = DockStyle.Top, Height = 30, ForeColor = CraftingTheme.Text, Margin = new Padding(3, 12, 3, 0) };
         topMost.CheckedChanged += (_, _) => TopMost = topMost.Checked;
@@ -248,7 +249,12 @@ public class CraftingForm : Form
         for (var i = 0; i < _pages.Length; i++) _pages[i].Visible = i == index;
         _stages.Current = index;
         if (index == 0) ShowBuilds();
-        else if (index == 1) ShowItems();
+        else if (index == 1)
+        {
+            ShowItems();
+            // Mit den Preisen kommt auch die Liga für die Handelsseite.
+            LoadPrices();
+        }
         else ShowPlan();
     }
 
@@ -279,7 +285,7 @@ public class CraftingForm : Form
         page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
         page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
         (_inventory.Dock, _inventory.Margin) = (DockStyle.Fill, new Padding(3, 3, 20, 3));
-        _inventory.Previewed += ShowClasses;
+        _inventory.Selected += ShowChoice;
         _inventory.Chosen += UseClass;
         page.Controls.Add(_inventory);
         page.Controls.Add(_itemList);
@@ -289,9 +295,37 @@ public class CraftingForm : Form
     private void ShowItems() => _inventory.SetItems(_builds.SelectMany(b => b.Items).GroupBy(r => (r.Item.Pool.Class, r.OffHand)).ToDictionary(g => g.Key, g => g.Count()),
         CraftingReference.CommonUniques(_builds, _data));
 
-    private void ShowClasses(IReadOnlyList<string> kinds, IReadOnlyList<UniqueUse> uniques) => _itemList.SetCards(
-        [.. uniques.Take(6).Select(UniqueCard), .. kinds.Select(k => ClassCard(k, kinds.Count + uniques.Count > 1 ? 4 : 10))],
-        "Unikate erscheinen ab einem Fünftel der Builds. Sie lassen sich nicht craften.");
+    /// <summary>Zeigt rechts nur das Item, das links gewählt ist.</summary>
+    private void ShowChoice(InventoryView.Choice? choice, int position, int count) => _itemList.SetCards(
+        choice is null ? []
+            : choice.Unique is { } unique ? [UniqueCard(unique), TradeButton("Auf der Handelsseite suchen", l => CraftingTrade.UniqueUrl(l, unique.Name, unique.Base))]
+            : [ClassCard(choice.Class!), TradeButton("Mit diesen Stats auf der Handelsseite suchen", l => ClassUrl(l, choice.Class!))],
+        choice is null ? "Klicke links ein Item an, dann stehen hier seine Stats."
+            : count > 1 ? $"Item {position} von {count} auf diesem Platz. Klicke den Platz noch einmal an, um das nächste zu sehen." : "");
+
+    /// <summary>Sucht nach den Stats, mit denen auch der Crafting-Plan beginnt.</summary>
+    private string ClassUrl(string league, string kind)
+    {
+        var items = OfClass(kind);
+        var pool = _data.Parse(BaseText(MostCommonBase(items), items)).Item!.Pool;
+        return CraftingTrade.ItemUrl(league, kind, CraftingReference.Choose(CraftingReference.Stats(items.Select(r => r.Item), pool), pool), true);
+    }
+
+    private CrimsonButton TradeButton(string text, Func<string, string> url)
+    {
+        var button = new CrimsonButton { Text = text, Height = LogicalToDeviceUnits(42), Font = Theme.Ui(10) };
+        button.Click += (_, _) =>
+        {
+            if (League is not { } league)
+            {
+                Tell("Die Liga ist noch nicht geladen. " + (_priceError.Length > 0 ? "Die Handelsdaten sind gerade nicht erreichbar." : "Versuche es in ein paar Sekunden noch einmal."));
+                return;
+            }
+            try { CraftingTrade.Open(url(league.League)); }
+            catch (Win32Exception e) { Tell($"Der Browser lässt sich nicht öffnen: {e.Message}"); }
+        };
+        return button;
+    }
 
     private ListCard UniqueCard(UniqueUse unique)
     {
@@ -306,12 +340,12 @@ public class CraftingForm : Form
         }
     }
 
-    private ListCard ClassCard(string kind, int rows)
+    private ListCard ClassCard(string kind)
     {
         var items = OfClass(kind);
         var pool = _data.Parse(BaseText(MostCommonBase(items), items)).Item!.Pool;
         return new ListCard($"{kind} ({items.Count})",
-            [.. CraftingReference.Stats(items.Select(r => r.Item), pool).Take(rows).Select(s =>
+            [.. CraftingReference.Stats(items.Select(r => r.Item), pool).Take(10).Select(s =>
                 new ListCard.Row($"{(s.Target.IsPrefix ? "Präfix" : "Suffix")} {s.Target.Family.Name}", $"{s.Count} von {items.Count}", CraftingTheme.Text))],
             "Anklicken zeigt den Crafting-Plan mit den häufigsten Stats.", () => UseClass(kind));
     }
@@ -657,6 +691,7 @@ public class CraftingForm : Form
             var steps = CraftingPlanner.Plan(_current, targets, _legacy.Checked);
             var judged = CraftingPlanner.Judge(_current, targets);
             if (judged.Count > 0) cards.Add(ItemStatus(judged, targets.Count));
+            cards.Add(TradeButton("Fertiges Item auf der Handelsseite suchen", l => CraftingTrade.ItemUrl(l, _current.Pool.Class, targets, false)));
             var number = 0;
             cards.AddRange(steps.Select(s => Card(s.Optional ? null : ++number, s)));
             if (steps.Count == 0) cards.Add(Card(null, new("Fertig", "Alle gewünschten Stats sind auf dem Item")));
