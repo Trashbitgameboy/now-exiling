@@ -506,7 +506,7 @@ internal sealed class ListCard : Control
     private int Render(Graphics g, int width, bool draw)
     {
         int U(int v) => LogicalToDeviceUnits(v);
-        int left = U(18), right = width - U(18), y = U(12), column = U(170);
+        int left = U(18), right = width - U(18), y = U(12), column = Math.Min(U(170), (right - left) / 3);
         using var title = CraftingTheme.Heading(12.5f);
         using var small = Theme.Ui(9);
         using var gold = new SolidBrush(CraftingTheme.Gold);

@@ -1,0 +1,35 @@
+Icons from https://game-icons.net, licensed under Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Converted to white PNG files and renamed to item classes. The app tints them.
+
+Amulets.png: gem-pendant by Lorc
+Belts.png: belt by Lucas
+Body Armours.png: breastplate by Lorc
+Boots.png: boots by Lorc
+Bows.png: pocket-bow by Lorc
+Bucklers.png: round-shield by Willdabeast
+Claws.png: claws by Delapouite
+Crest Shields.png: cross-shield by Delapouite
+Crossbows.png: crossbow by Carl Olsen
+Daggers.png: plain-dagger by Lorc
+Flails.png: flail by Delapouite
+Foci.png: crystal-ball by Lorc
+Gloves.png: gauntlet by Delapouite
+Helmets.png: visored-helm by Lorc
+Jewels.png: emerald by Lorc
+One Hand Axes.png: battered-axe by Lorc
+One Hand Maces.png: flanged-mace by Delapouite
+One Hand Swords.png: broadsword by Lorc
+Quarterstaves.png: bo by Delapouite
+Quivers.png: quiver by Delapouite
+Rings.png: ring by Delapouite
+Sceptres.png: winged-scepter by Delapouite
+Spears.png: stone-spear by Lorc
+Staves.png: wizard-staff by Lorc
+Talismans.png: totem-head by Lorc
+Targes.png: shield by Sbed
+Tower Shields.png: roman-shield by Delapouite
+Traps.png: wolf-trap by Lorc
+Two Hand Axes.png: battle-axe by Lorc
+Two Hand Maces.png: warhammer by Delapouite
+Two Hand Swords.png: two-handed-sword by Delapouite
+Wands.png: crystal-wand by Lorc

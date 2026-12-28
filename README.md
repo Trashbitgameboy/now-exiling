@@ -98,7 +98,7 @@ Im Tray-Menü *Crafting-Reihenfolge* öffnen. Das Fenster hat drei Schritte:
 1. **Builds sammeln:** Path-of-Building-Codes kopieren, zum Beispiel bei Charakteren auf poe.ninja. Solange dieser Schritt offen ist,
    nimmt das Fenster kopierte Codes selbst auf (abschaltbar), sonst mit `Strg+V`. Oben lassen sich Ordner anlegen, etwa einer
    je Build-Idee. Jeder hat eigene Codes und Pläne, und beim Wechsel geht es dort weiter, wo er zuletzt stand.
-2. **Item wählen:** je Item-Art stehen dort die häufigsten Präfixe und Suffixe aller Builds.
+2. **Item wählen:** Plätze wie im Inventar, daneben die häufigsten Präfixe und Suffixe aller Builds für den gewählten Platz.
 3. **Crafting:** Die häufigsten Stats sind als Ziel eingetragen (je bis zu 3, auf Juwelen 2) und lassen sich ändern. Rechts stehen die
    Schritte mit Orbs, Greater oder Perfekter Essenz, Fracturing Orb, Omen, Katalysatoren und Knochen. Ein Klick auf einen Schritt zeigt,
    was bei einem Fehlversuch hilft.
@@ -123,6 +123,9 @@ je Stunde zwei Dateien von `web.poecdn.com`, sobald ein Plan zu sehen ist.
 Die Reihenfolge folgt aus den Spielregeln. Chancen kennt sie nicht, denn die echten Gewichtungen stehen nicht
 in den Spieldateien. Es geht nur mit englischer Spielsprache. Nicht dabei sind Flaschen, Charms, korrumpierte Essenzen und
 Stats, die es nur auf Knochen gibt.
+
+Die Symbole stammen von [game-icons.net](https://game-icons.net) (CC BY 3.0, Icons made by Lorc, Delapouite, Willdabeast,
+Carl Olsen, Sbed und Lucas, einzeln in `assets/item-icons/LICENSE.txt`).
 
 Die Stats stammen aus [RePoE](https://repoe-fork.github.io/poe2/) (Version 1.0.1), die Zuordnung der Essenzen von
 [poe2db](https://poe2db.tw/us/Essence). Nach einem Patch `python3 tools/update-poe2-mods.py` ausführen und neu bauen.

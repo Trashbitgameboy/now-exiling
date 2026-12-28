@@ -21,6 +21,7 @@ public class CraftingForm : Form
         Text = "Omen für Regal Orb und Alchemy", Dock = DockStyle.Top, Height = 30, ForeColor = CraftingTheme.Text, Margin = new Padding(3, 18, 3, 0),
     };
     private readonly CardList _plan = new(), _buildList = new(), _itemList = new();
+    private readonly InventoryView _inventory = new();
     private readonly StageBar _stages = new("Builds sammeln", "Item wählen", "Crafting") { Dock = DockStyle.Top, Height = 42 };
     private readonly Panel[] _pages;
     private readonly CraftingStore _store = CraftingStore.Load(Path.Combine(Settings.Folder, "crafting-plans.json"));
@@ -116,7 +117,7 @@ public class CraftingForm : Form
         crafting.Controls.Add(body);
         crafting.Controls.Add(side);
 
-        _pages = [BuildPage(), Page(_itemList), crafting];
+        _pages = [BuildPage(), ItemPage(), crafting];
         foreach (var page in _pages) Controls.Add(page);
         _stages.CanOpen = i => i switch { 1 => _builds.Count > 0, 2 => _current is not null, _ => true };
         _stages.Opened += OpenStage;
@@ -271,13 +272,31 @@ public class CraftingForm : Form
         _buildList.SetCards(cards);
     }
 
-    private void ShowItems() => _itemList.SetCards(_builds.SelectMany(b => b.Items).GroupBy(r => r.Item.Pool.Class).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g =>
+    /// <summary>Links das Inventar, rechts die häufigsten Stats des gewählten Platzes.</summary>
+    private TableLayoutPanel ItemPage()
     {
-        var pool = _data.Parse(BaseText(MostCommonBase(g), g)).Item!.Pool;
-        return new ListCard(g.Key,
-            [.. CraftingReference.Stats(g.Select(r => r.Item), pool).Take(4).Select(s =>
-                new ListCard.Row($"{(s.Target.IsPrefix ? "Präfix" : "Suffix")} {s.Target.Family.Name}", $"{s.Count} von {g.Count()}", CraftingTheme.Text))],
-            "Anklicken zeigt den Crafting-Plan mit den häufigsten Stats.", () => UseClass(g.Key));
+        var page = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(18, 14, 12, 12) };
+        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
+        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
+        (_inventory.Dock, _inventory.Margin) = (DockStyle.Fill, new Padding(3, 3, 20, 3));
+        _inventory.Previewed += ShowClasses;
+        // Bei mehreren Arten auf einem Platz entscheidet der Klick auf die Karte rechts.
+        _inventory.Chosen += kinds => { if (kinds.Count == 1) UseClass(kinds[0]); };
+        page.Controls.Add(_inventory);
+        page.Controls.Add(_itemList);
+        return page;
+    }
+
+    private void ShowItems() => _inventory.SetItems(_builds.SelectMany(b => b.Items).GroupBy(r => r.Item.Pool.Class).ToDictionary(g => g.Key, g => g.Count()));
+
+    private void ShowClasses(IReadOnlyList<string> kinds) => _itemList.SetCards(kinds.Select(kind =>
+    {
+        var items = OfClass(kind);
+        var pool = _data.Parse(BaseText(MostCommonBase(items), items)).Item!.Pool;
+        return new ListCard($"{kind} ({items.Count})",
+            [.. CraftingReference.Stats(items.Select(r => r.Item), pool).Take(kinds.Count > 1 ? 4 : 10).Select(s =>
+                new ListCard.Row($"{(s.Target.IsPrefix ? "Präfix" : "Suffix")} {s.Target.Family.Name}", $"{s.Count} von {items.Count}", CraftingTheme.Text))],
+            "Anklicken zeigt den Crafting-Plan mit den häufigsten Stats.", () => UseClass(kind));
     }), "Unikate fehlen, weil man sie nicht craften kann.");
 
     private static string MostCommonBase(IEnumerable<ReferenceItem> items) => items.GroupBy(r => r.Item.Base).MaxBy(g => g.Count())!.Key;
