@@ -1,7 +1,16 @@
-# now-exiling
+<p align="center"><img src="docs/images/banner.jpg" alt="Now-Exiling"></p>
 
-Kleines Windows-Tray-Programm, das im Discord-Profil anzeigt, mit welchem Account und Charakter
-du gerade Path of Exile oder Path of Exile 2 spielst.
+<p align="center">
+  <a href="https://github.com/Trashbitgameboy/now-exiling/releases/latest"><b>Neueste Version herunterladen</b></a> (Windows)
+</p>
+
+Kleines Programm für den Windows-Infobereich. Es zeigt im Discord-Profil, mit welchem Charakter du gerade Path of Exile
+oder Path of Exile 2 spielst, und hilft beim Crafting und bei Bug-Berichten.
+
+- [Discord-Status](#discord-status) mit Charakter, Level, Gebiet und Toden
+- [Crafting-Reihenfolge](#crafting-reihenfolge-path-of-exile-2) für Path of Exile 2, mit Einkaufsliste und Links zur Handelsseite
+- [Bug-Berichte](#bug-berichte): `/bug` im Spiel bereitet den Forumbeitrag vor
+- [Start mit Windows und automatische Updates](#einstellungen-und-updates)
 
 ## Einrichten
 
@@ -9,13 +18,11 @@ du gerade Path of Exile oder Path of Exile 2 spielst.
 2. In Discord muss unter *Einstellungen → Aktivitätsprivatsphäre* das Teilen der Aktivität erlaubt sein.
 3. Im Tray-Menü unter *Meine Charaktere* die eigenen Charaktere anhaken.
 
-Die Application ID ist fest eingebaut (`Settings.cs`). Die Bilder `assets/poe1.png` und `assets/poe2.png`
-sind im Developer Portal unter den Namen `poe1` und `poe2` hochzuladen.
+## Discord-Status
 
-## So funktioniert es
+<img src="docs/images/discord-status.png" alt="Zwei Beispiele für den Status: Charakter, Level, Tode, Klasse und Gebiet">
 
-Wird Discord geschlossen, beendet sich das Programm nach etwa 30 Sekunden selbst. Wurde es vor Discord
-gestartet, wartet es, bis Discord läuft. Abschalten lässt sich das in den Einstellungen.
+*Nachgestelltes Beispiel, in Discord sieht es je nach Version etwas anders aus.*
 
 Das Programm liest `logs\Client.txt` des laufenden Spiels. Ausgewertet werden nur Level-ups,
 Todesmeldungen und Gebietswechsel. An Discord gehen ausschließlich Accountname, Charaktername, Klasse,
@@ -25,11 +32,12 @@ in den Einstellungen abschalten.
 Gezählt werden alle Tode, die noch im Log stehen, auch die vor der Installation. Tode vor dem ersten
 Level-up eines Charakters fehlen, weil er da noch nicht bekannt ist.
 
-### Start mit Windows und Updates
+Grenzen:
 
-*Mit Windows starten* in den Einstellungen einschalten. Ist *Automatisch aktualisieren* an, sucht das
-Programm beim Start und alle 6 Stunden auf GitHub nach einem neuen Release, prüft die Prüfsumme und
-startet neu, sobald kein Spiel läuft. Das funktioniert nur, wenn das Repository öffentlich ist.
+- Level-ups und Tode werden nur mit englischer Spielsprache erkannt.
+- Direkt nach einem Charakterwechsel ist der neue Charakter erst nach einem Level-up oder Tod bekannt.
+  Über *Ich spiele gerade* lässt er sich von Hand wählen.
+- In den Logs stehen auch Gruppenmitglieder. Deshalb die eigenen Charaktere anhaken.
 
 ### poe.ninja-Link
 
@@ -39,25 +47,9 @@ Adresse des Charakters auf poe.ninja im Browser kopieren, dann im Tray-Menü unt
 Klasse, und Zeilen und Bild sind anklickbar. Das Programm fragt poe.ninja nicht ab,
 nach einem Ligawechsel muss der Link also neu eingefügt werden.
 
-### Bug-Berichte
+## Crafting-Reihenfolge (Path of Exile 2)
 
-`/bug` im Spielchat legt eine Nummer in die Zwischenablage. Das Programm öffnet dann das Bug-Forum des
-laufenden Spiels, und ein Browser-Skript füllt den neuen Beitrag mit Nummer, Screenshots und
-Systeminformationen aus. Abgesendet wird er von Hand. Für Path of Exile 2 öffnet sich
-<https://pathofexile2.com/community/new-post>. Findet das Skript dort die Felder nicht, zeigt es den Text zum Kopieren an.
-
-Einmalig einrichten:
-
-1. [Tampermonkey](https://www.tampermonkey.net) installieren, in Chrome und Edge in den Details der
-   Erweiterung *Nutzerskripts zulassen* einschalten.
-2. Dort ein neues Skript anlegen, den Inhalt von `browser/poe-bug-post.user.js` einfügen und speichern.
-3. Für Screenshots einen kostenlosen Schlüssel von <https://api.imgbb.com> in den Einstellungen eintragen.
-
-Hochgeladen werden mit F8 aufgenommene Bilder, die höchstens 5 Minuten alt sind (maximal 4). Das geschieht
-sofort nach `/bug`, also vor dem Absenden des Beitrags. Jeder mit dem Link kann sie sehen, auch sichtbaren Chat.
-Die Links zum Löschen stehen in `%APPDATA%\now-exiling\uploads.txt`.
-
-### Crafting-Reihenfolge (Path of Exile 2)
+*Enthalten in Versionen nach v0.3.1.*
 
 Im Tray-Menü *Crafting-Reihenfolge* öffnen. Das Fenster hat drei Schritte:
 
@@ -68,6 +60,17 @@ Im Tray-Menü *Crafting-Reihenfolge* öffnen. Das Fenster hat drei Schritte:
 3. **Crafting:** Die häufigsten Stats sind als Ziel eingetragen (je bis zu 3, auf Juwelen 2) und lassen sich ändern. Rechts stehen die
    Schritte mit Orbs, Greater oder Perfekter Essenz, Fracturing Orb, Omen, Katalysatoren und Knochen. Ein Klick auf einen Schritt zeigt,
    was bei einem Fehlversuch hilft.
+
+<img src="docs/images/crafting-item-wahl.png" alt="Schritt 2: Ausrüstungsplätze wie im Inventar, rechts die häufigsten Stats der gewählten Rüstung">
+
+<img src="docs/images/crafting-plan.png" alt="Schritt 3: links die gewünschten Stats, rechts der Stand des eigenen Items und die Schritte">
+
+<img src="docs/images/crafting-einkaufsliste.png" alt="Einkaufsliste mit Preisen in Exalted Orbs" width="640">
+
+*Beispiel mit erfundenen Builds.*
+
+<details>
+<summary><b>Alles Weitere zum Crafting</b>: eigene Items, Unikate, Preise, Grenzen und Quellen</summary>
 
 Ohne Builds geht es auch: Item im Spiel mit `Strg+C` kopieren und im Fenster `Strg+V` drücken. Eine Suchliste von poe.ninja kann
 das Programm nicht selbst laden, weil die Seite das anderen Programmen [nicht erlaubt](https://poe.ninja/docs/api). Stats, die
@@ -98,12 +101,41 @@ Carl Olsen, Sbed und Lucas, einzeln in `assets/item-icons/LICENSE.txt`).
 Die Stats stammen aus [RePoE](https://repoe-fork.github.io/poe2/) (Version 1.0.1), die Zuordnung der Essenzen von
 [poe2db](https://poe2db.tw/us/Essence). Nach einem Patch `python3 tools/update-poe2-mods.py` ausführen und neu bauen.
 
-Grenzen:
+</details>
 
-- Level-ups und Tode werden nur mit englischer Spielsprache erkannt.
-- Direkt nach einem Charakterwechsel ist der neue Charakter erst nach einem Level-up oder Tod bekannt.
-  Über *Ich spiele gerade* lässt er sich von Hand wählen.
-- In den Logs stehen auch Gruppenmitglieder. Deshalb die eigenen Charaktere anhaken.
+## Bug-Berichte
+
+<img src="docs/images/bug-bericht.png" alt="Ablauf: /bug im Spiel eingeben, der Beitrag wird vorbereitet, du ergänzt ihn und sendest ihn ab">
+
+`/bug` im Spielchat legt eine Nummer in die Zwischenablage. Das Programm öffnet dann das Bug-Forum des
+laufenden Spiels, und ein Browser-Skript füllt den neuen Beitrag mit Nummer, Screenshots und
+Systeminformationen aus. Abgesendet wird er von Hand. Für Path of Exile 2 öffnet sich
+<https://pathofexile2.com/community/new-post>. Findet das Skript dort die Felder nicht, zeigt es den Text zum Kopieren an.
+
+Mit einem hinterlegten ImgBB-Schlüssel werden mit F8 aufgenommene Bilder, die höchstens 5 Minuten alt sind (maximal 4), hochgeladen. Das geschieht
+sofort nach `/bug`, also vor dem Absenden des Beitrags. Jeder mit dem Link kann sie sehen, auch sichtbaren Chat.
+Die Links zum Löschen stehen in `%APPDATA%\now-exiling\uploads.txt`.
+
+<details>
+<summary><b>Einmalig einrichten</b></summary>
+
+1. [Tampermonkey](https://www.tampermonkey.net) installieren, in Chrome und Edge in den Details der
+   Erweiterung *Nutzerskripts zulassen* einschalten.
+2. Dort ein neues Skript anlegen, den Inhalt von `browser/poe-bug-post.user.js` einfügen und speichern.
+3. Für Screenshots einen kostenlosen Schlüssel von <https://api.imgbb.com> in den Einstellungen eintragen.
+
+</details>
+
+## Einstellungen und Updates
+
+<img src="docs/images/einstellungen.png" alt="Einstellungen: Accountname, Gebiet, Tode, Start mit Windows, Updates, Bug-Berichte" width="340">
+
+*Mit Windows starten* in den Einstellungen einschalten. Ist *Automatisch aktualisieren* an, sucht das
+Programm beim Start und alle 6 Stunden auf GitHub nach einem neuen Release, prüft die Prüfsumme und
+startet neu, sobald kein Spiel läuft.
+
+Wird Discord geschlossen, beendet sich das Programm nach etwa 30 Sekunden selbst. Wurde es vor Discord
+gestartet, wartet es, bis Discord läuft. Abschalten lässt sich das in den Einstellungen.
 
 Einstellungen liegen in `%APPDATA%\now-exiling\settings.json`.
 
@@ -115,6 +147,10 @@ Benötigt das .NET 10 SDK.
 dotnet test
 dotnet publish src/NowExiling -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
 ```
+
+Die Application ID ist fest eingebaut (`Settings.cs`). Die Bilder `assets/poe1.png` und `assets/poe2.png`
+sind im Discord Developer Portal unter den Namen `poe1` und `poe2` hochzuladen. Automatische Updates funktionieren nur,
+solange das Repository öffentlich ist.
 
 Ein Release entsteht, wenn ein Tag wie `v0.3.0` gepusht wird; die Versionsnummer kommt aus dem Tag.
 
