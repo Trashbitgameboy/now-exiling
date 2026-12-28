@@ -10,10 +10,10 @@ namespace NowExiling;
 public record ReferenceItem(string Name, CraftItem Item, bool OffHand);
 
 /// <summary>Magische und seltene Items eines Charakters und die Namen seiner Unikate. Skipped zählt die nicht lesbaren Items.</summary>
-public record ReferenceBuild(string Code, string Name, List<ReferenceItem> Items, List<(string Name, bool OffHand)> Uniques, int Skipped);
+public record ReferenceBuild(string Code, string Name, List<ReferenceItem> Items, List<(string Name, string Base, bool OffHand)> Uniques, int Skipped);
 
 /// <summary>Ein Unikat und in wie vielen Builds es steckt.</summary>
-public record UniqueUse(string Name, UniqueItem Item, bool OffHand, int Count);
+public record UniqueUse(string Name, string Base, UniqueItem Item, bool OffHand, int Count);
 
 /// <summary>Ein Stat aus den Vorlagen und auf wie vielen Items er liegt.</summary>
 public record ReferenceStat(CraftTarget Target, int Count);
@@ -63,7 +63,7 @@ public static partial class CraftingReference
         }
 
         var items = new List<ReferenceItem>();
-        var uniques = new List<(string Name, bool OffHand)>();
+        var uniques = new List<(string Name, string Base, bool OffHand)>();
         var secondHand = SecondHand(xml);
         var skipped = 0;
         foreach (var element in xml.Descendants("Item"))
@@ -76,7 +76,7 @@ public static partial class CraftingReference
             if (kind.Equals("Unique", StringComparison.OrdinalIgnoreCase))
             {
                 var unique = lines[rarity + 1];
-                if (data.Uniques.TryGetValue(unique, out var known) && (unique, OffHand(known.Class)) is var use && !uniques.Contains(use)) uniques.Add(use);
+                if (data.Uniques.TryGetValue(unique, out var known) && (unique, lines[Math.Min(rarity + 2, lines.Count - 1)], OffHand(known.Class)) is var use && !uniques.Contains(use)) uniques.Add(use);
                 continue;
             }
             if (!kind.Equals("Rare", StringComparison.OrdinalIgnoreCase) && !kind.Equals("Magic", StringComparison.OrdinalIgnoreCase)) continue;
@@ -147,10 +147,10 @@ public static partial class CraftingReference
     public static List<UniqueUse> CommonUniques(IReadOnlyCollection<ReferenceBuild> builds, CraftingData data) =>
     [
         .. from unique in builds.SelectMany(b => b.Uniques)
-           group unique by unique into same
+           group unique by (unique.Name, unique.OffHand) into same
            where same.Count() * 5 >= builds.Count
            orderby same.Count() descending, same.Key.Name
-           select new UniqueUse(same.Key.Name, data.Uniques[same.Key.Name], same.Key.OffHand, same.Count())
+           select new UniqueUse(same.Key.Name, same.First().Base, data.Uniques[same.Key.Name], same.Key.OffHand, same.Count())
     ];
 
     /// <summary>

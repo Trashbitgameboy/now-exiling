@@ -3,11 +3,13 @@ using System.Text.RegularExpressions;
 
 namespace NowExiling;
 
-public record ModTier(int Level, string Text);
+/// <summary>Trade: kleinster Wert je Eintrag in ModFamily.Trade.</summary>
+public record ModTier(int Level, string Text, double[]? Trade = null);
 
-/// <summary>Ein Stat mit allen Stufen, die beste zuerst. Perfect: gibt es nur durch die genannte Perfekte Essenz.</summary>
+/// <summary>Ein Stat mit allen Stufen, die beste zuerst. Perfect: gibt es nur durch die genannte Perfekte Essenz.
+/// Trade: Nummern der Zeilen auf der Handelsseite, mit Komma, wenn es für eine Zeile mehrere gibt.</summary>
 public record ModFamily(string Group, List<ModTier> Tiers, string[]? Blocks = null, string[]? BlockedBy = null,
-    string? Essence = null, int EssenceTier = 0, string[]? Catalysts = null, bool Perfect = false)
+    string? Essence = null, int EssenceTier = 0, string[]? Catalysts = null, bool Perfect = false, string[]? Trade = null)
 {
     /// <summary>Text der besten Stufe mit # statt Zahlen.</summary>
     public string Name { get; } = Regex.Replace(Tiers[0].Text, @"\([\d.]+-[\d.]+\)|\d+(\.\d+)?", "#");
@@ -111,6 +113,6 @@ public class CraftingData
            // Liegt die Stufe der Essenz über dem Item-Level, wird sie nicht vorgeschlagen.
            let essence = f.EssenceTier >= hidden ? f.Essence : null
            select new ModFamily(f.Group, f.Tiers[hidden..], f.Blocks, f.BlockedBy,
-               essence, essence is null ? 0 : f.EssenceTier - hidden, f.Catalysts, f.Perfect)
+               essence, essence is null ? 0 : f.EssenceTier - hidden, f.Catalysts, f.Perfect, f.Trade)
     ];
 }

@@ -404,7 +404,7 @@ public class CraftingTests
         var build = CraftingReference.Read(code, Data).Build!;
         var items = build.Items;
         Assert.Equal(("Smith of Kitava, Level 95", 1, 0), (build.Name, items.Count, build.Skipped));
-        Assert.Equal([("Svalinn", true)], build.Uniques);
+        Assert.Equal([("Svalinn", "Crescent Targe", true)], build.Uniques);
         Assert.Equal(("Doom Loop", "Sapphire Ring", 81), (items[0].Name, items[0].Item.Base, items[0].Item.Level));
         Assert.Equal(["+# to maximum Life", "+#% to Fire Resistance"], items[0].Item.Mods.Select(m => m.Family!.Name).Order());
         Assert.True(items[0].Item.Mods.Single(m => m.Family!.Group == "FireResistance").Desecrated);
@@ -481,9 +481,71 @@ public class CraftingTests
     {
         var sword = Data.Bases.First(b => Data.Pools[b.Value].Class == "Two Hand Swords").Key;
         string Sword(string name) => $"Rarity: RARE\n{name}\n{sword}\nImplicits: 0\n+30 to Strength";
-        var code = CodeWithSlots("""<ItemSet id="1"><Slot name="Weapon 1" itemId="0"/><Slot name="Weapon 2" itemId="1"/></ItemSet>""", Sword("A"), Sword("B"), "Rarity: UNIQUE\nSvalinn\nX");
+        var code = CodeWithSlots("""<ItemSet id="1"><Slot name="Weapon 1" itemId="0"/><Slot name="Weapon 2" itemId="1"/></ItemSet>""", Sword("A"), Sword("B"), "Rarity: UNIQUE\nSvalinn\nCrescent Targe");
         var build = CraftingReference.Read(code, Data).Build!;
         Assert.Equal([("A", false), ("B", true)], build.Items.Select(i => (i.Name, i.OffHand)));
-        Assert.Equal([("Svalinn", true)], build.Uniques);
+        Assert.Equal([("Svalinn", "Crescent Targe", true)], build.Uniques);
+    }
+
+    /// <summary>Entpackt die Suche aus einem Link zur Handelsseite.</summary>
+    private static System.Text.Json.JsonElement Query(string url)
+    {
+        const string start = "https://www.pathofexile.com/trade2/search/poe2/Fate%20of%20the%20Vaal/";
+        Assert.StartsWith(start, url);
+        using var zip = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(url[start.Length..].Replace('-', '+').Replace('_', '/'))),
+            System.IO.Compression.CompressionMode.Decompress);
+        return System.Text.Json.JsonDocument.Parse(zip).RootElement;
+    }
+
+    private static List<(string Id, double Value)> Filters(System.Text.Json.JsonElement query, int group = 0) =>
+    [
+        .. query.GetProperty("stats")[group].GetProperty("filters").EnumerateArray()
+            .Select(f => (f.GetProperty("id").GetString()!, f.GetProperty("value").EnumerateObject().Single().Value.GetDouble()))
+    ];
+
+    [Fact]
+    public void Trade_link_asks_for_the_chosen_tiers()
+    {
+        var item = Parsed("Vaal Cuirass", 82);
+        var query = Query(CraftingTrade.ItemUrl("Fate of the Vaal", "Body Armours",
+            [Target(item, "+# to maximum Life"), Target(item, "+#% to Fire Resistance", 1)], false));
+        Assert.Equal("armour.chest", query.GetProperty("filters").GetProperty("type_filters").GetProperty("filters").GetProperty("category").GetProperty("option").GetString());
+        Assert.Equal([("explicit.stat_3299347043", 225), ("explicit.stat_3372524247", 36)], Filters(query));
+    }
+
+    [Fact]
+    public void Trade_link_from_builds_adds_up_resistances_and_accepts_less()
+    {
+        var item = Parsed("Vaal Cuirass", 82);
+        CraftTarget fire = Target(item, "+#% to Fire Resistance"), cold = Target(item, "+#% to Cold Resistance");
+        double Low(CraftTarget t) => t.Family.Tiers[0].Trade![0];
+        var filters = Filters(Query(CraftingTrade.ItemUrl("Fate of the Vaal", "Body Armours", [fire, cold], true)));
+        Assert.Equal([("pseudo.pseudo_total_elemental_resistance", Math.Round((Low(fire) + Low(cold)) * 0.8, 2))], filters);
+    }
+
+    [Fact]
+    public void Trade_link_accepts_any_of_several_numbers_for_one_stat()
+    {
+        var ring = Parsed("Gold Amulet", 82);
+        var query = Query(CraftingTrade.ItemUrl("Fate of the Vaal", "Amulets", [Target(ring, "+# to all Attributes")], false));
+        Assert.Empty(Filters(query));
+        Assert.Equal("count", query.GetProperty("stats")[1].GetProperty("type").GetString());
+        Assert.Equal(2, Filters(query, 1).Count);
+    }
+
+    [Fact]
+    public void Trade_link_finds_uniques_by_name()
+    {
+        var query = Query(CraftingTrade.UniqueUrl("Fate of the Vaal", "Svalinn", "Crescent Targe"));
+        Assert.Equal(("Svalinn", "Crescent Targe"), (query.GetProperty("name").GetString(), query.GetProperty("type").GetString()));
+    }
+
+    /// <summary>Ohne Nummer fehlt der Stat in der Suche, ohne dass es jemand merkt.</summary>
+    [Fact]
+    public void Every_stat_and_class_is_known_to_the_trade_site()
+    {
+        var families = Data.Pools.SelectMany(p => p.Prefixes.Concat(p.Suffixes)).ToList();
+        Assert.Empty(families.Where(f => f.Trade is null || f.Tiers.Exists(t => t.Trade?.Length != f.Trade.Length)).Select(f => f.Name).Distinct());
+        foreach (var kind in Data.Pools.Select(p => p.Class).Distinct()) CraftingTrade.ItemUrl("Standard", kind, [], false);
     }
 }

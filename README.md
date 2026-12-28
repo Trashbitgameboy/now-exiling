@@ -98,7 +98,7 @@ Im Tray-Menü *Crafting-Reihenfolge* öffnen. Das Fenster hat drei Schritte:
 1. **Builds sammeln:** Path-of-Building-Codes kopieren, zum Beispiel bei Charakteren auf poe.ninja. Solange dieser Schritt offen ist,
    nimmt das Fenster kopierte Codes selbst auf (abschaltbar), sonst mit `Strg+V`. Oben lassen sich Ordner anlegen, etwa einer
    je Build-Idee. Jeder hat eigene Codes und Pläne, und beim Wechsel geht es dort weiter, wo er zuletzt stand.
-2. **Item wählen:** Plätze wie im Inventar, je Platz mit der Item-Art, die die Builds dort tragen (auch zwei Großschwerter), daneben die häufigsten Präfixe und Suffixe aller Builds für den gewählten Platz.
+2. **Item wählen:** Plätze wie im Inventar, je Platz mit der Item-Art, die die Builds dort tragen (auch zwei Großschwerter), daneben die häufigsten Präfixe und Suffixe aller Builds für das angeklickte Item. Tragen die Builds dort Verschiedenes, zeigt ein weiterer Klick auf den Platz das nächste Item. Ein Klick auf die Karte rechts öffnet den Crafting-Plan. Der Knopf darunter öffnet die offizielle Handelsseite mit einer passenden Suche: Es genügen 80 % der Werte, und Leben und Elementarwiderstände zählen als Summe. Der gleiche Knopf im Crafting-Plan sucht genau die gewählten Stufen.
 3. **Crafting:** Die häufigsten Stats sind als Ziel eingetragen (je bis zu 3, auf Juwelen 2) und lassen sich ändern. Rechts stehen die
    Schritte mit Orbs, Greater oder Perfekter Essenz, Fracturing Orb, Omen, Katalysatoren und Knochen. Ein Klick auf einen Schritt zeigt,
    was bei einem Fehlversuch hilft.

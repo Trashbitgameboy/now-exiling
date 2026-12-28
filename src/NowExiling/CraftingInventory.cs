@@ -44,13 +44,20 @@ internal sealed class InventoryView : Control
     private readonly ToolTip _tip = new();
     private Dictionary<(string Class, bool OffHand), int> _counts = [];
     private List<UniqueUse> _uniques = [];
+    /// <summary>Welches Item jeder Platz zeigt, wenn die Builds dort verschiedene tragen.</summary>
+    private readonly int[] _shown = new int[Slots.Length];
     private int _hover = -1, _selected = -1;
-    private bool _pinned;
 
-    /// <summary>Unter der Maus oder mit den Pfeiltasten gewählt, mit den Item-Arten und Unikaten dieses Platzes, die häufigsten zuerst.</summary>
-    public event Action<IReadOnlyList<string>, IReadOnlyList<UniqueUse>>? Previewed;
+    /// <summary>Ein Item, das die Builds auf einem Platz tragen: eine craftbare Art oder ein Unikat.</summary>
+    public sealed record Choice(string? Class, UniqueUse? Unique, int Count)
+    {
+        public string Name => Unique?.Name ?? Class!;
+    }
 
-    /// <summary>Angeklickt, und es gibt dort genau eine Item-Art und keine Unikate.</summary>
+    /// <summary>Das angeklickte Item, seine Stelle auf dem Platz (ab 1) und die Zahl der Items dort. Null, solange nichts gewählt ist.</summary>
+    public event Action<Choice?, int, int>? Selected;
+
+    /// <summary>Mit der Eingabetaste gewählt, um es zu craften.</summary>
     public event Action<string>? Chosen;
 
     public InventoryView()
@@ -66,11 +73,10 @@ internal sealed class InventoryView : Control
     {
         (_counts, _uniques) = (counts, uniques);
         _hover = -1;
-        _selected = Filled().DefaultIfEmpty(-1).MaxBy(i => i < 0 ? 0 : Total(i));
-        Invalidate();
-        if (_selected >= 0) Previewed?.Invoke(Present(_selected), Uniques(_selected));
-        foreach (var slot in Filled())
-            if (Uniques(slot) is [var top, ..]) ShowWhenLoaded(top.Item.Art);
+        Array.Clear(_shown);
+        if (_selected >= 0 && Choices(_selected).Count == 0) _selected = -1;
+        Report();
+        foreach (var use in uniques) ShowWhenLoaded(use.Item.Art);
     }
 
     private async void ShowWhenLoaded(string art)
@@ -79,18 +85,16 @@ internal sealed class InventoryView : Control
         if (!IsDisposed) Invalidate();
     }
 
-    private int Amount(int slot, string kind) => _counts.GetValueOrDefault((kind, Slots[slot].OffHand));
+    /// <summary>Was die Builds auf diesem Platz tragen, das Häufigste zuerst.</summary>
+    private List<Choice> Choices(int slot)
+    {
+        var (_, _, classes, offHand) = Slots[slot];
+        return [.. _uniques.Where(u => u.OffHand == offHand && classes.Contains(u.Item.Class)).Select(u => new Choice(null, u, u.Count))
+            .Concat(classes.Where(c => _counts.ContainsKey((c, offHand))).Select(c => new Choice(c, null, _counts[(c, offHand)])))
+            .OrderByDescending(c => c.Count)];
+    }
 
-    private List<string> Present(int slot) => [.. Slots[slot].Classes.Where(c => Amount(slot, c) > 0).OrderByDescending(c => Amount(slot, c))];
-
-    private List<UniqueUse> Uniques(int slot) => [.. _uniques.Where(u => u.OffHand == Slots[slot].OffHand && Slots[slot].Classes.Contains(u.Item.Class))];
-
-    private int Total(int slot) => Present(slot).Sum(c => Amount(slot, c)) + Uniques(slot).Sum(u => u.Count);
-
-    private List<int> Filled() => [.. Enumerable.Range(0, Slots.Length).Where(i => Total(i) > 0)];
-
-    /// <summary>Hier gibt es rechts etwas auszuwählen oder zu lesen.</summary>
-    private bool NeedsChoice(int slot) => Present(slot).Count > 1 || Uniques(slot).Count > 0;
+    private List<int> Filled() => [.. Enumerable.Range(0, Slots.Length).Where(i => Choices(i).Count > 0)];
 
     private RectangleF AreaOf(int slot)
     {
@@ -99,15 +103,28 @@ internal sealed class InventoryView : Control
         return new((Width - cell * Columns) / 2 + a.X * cell, a.Y * cell + 1, a.Width * cell, a.Height * cell);
     }
 
-    private int At(Point p) => Array.FindIndex([.. Enumerable.Range(0, Slots.Length)], i => AreaOf(i).Contains(p) && Total(i) > 0);
+    private int At(Point p) => Array.FindIndex([.. Enumerable.Range(0, Slots.Length)], i => AreaOf(i).Contains(p) && Choices(i).Count > 0);
 
+    /// <summary>Wählt einen Platz. Ist er es schon, zeigt er das nächste Item, das die Builds dort tragen.</summary>
     private void Select(int slot)
     {
-        if (slot < 0 || slot == _selected) return;
+        if (slot == _selected) _shown[slot] = (_shown[slot] + 1) % Choices(slot).Count;
         _selected = slot;
-        AccessibleName = $"{Slots[slot].Name}: {string.Join(", ", [.. Uniques(slot).Select(u => u.Name), .. Present(slot)])}";
-        Previewed?.Invoke(Present(slot), Uniques(slot));
+        Report();
+    }
+
+    private void Report()
+    {
         Invalidate();
+        if (_selected < 0)
+        {
+            Selected?.Invoke(null, 0, 0);
+            return;
+        }
+        var choices = Choices(_selected);
+        var choice = choices[_shown[_selected]];
+        AccessibleName = $"{Slots[_selected].Name}: {choice.Name}";
+        Selected?.Invoke(choice, _shown[_selected] + 1, choices.Count);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -117,9 +134,7 @@ internal sealed class InventoryView : Control
         if (slot == _hover) return;
         _hover = slot;
         Cursor = slot >= 0 ? Cursors.Hand : Cursors.Default;
-        _tip.SetToolTip(this, slot < 0 ? null : string.Join("\n", [.. Uniques(slot).Select(u => $"{u.Count} × {u.Name}"), .. Present(slot).Select(c => $"{Amount(slot, c)} × {c}")]));
-        // Steht rechts etwas zum Anklicken, wechselt der Platz erst beim Klick, sonst wäre es auf dem Weg dorthin weg.
-        if (_hover >= 0 && !(_pinned && NeedsChoice(_selected))) Select(_hover);
+        _tip.SetToolTip(this, slot < 0 ? null : string.Join("\n", Choices(slot).Select(c => $"{c.Count} × {c.Name}")));
         Invalidate();
     }
 
@@ -129,15 +144,7 @@ internal sealed class InventoryView : Control
     {
         base.OnMouseClick(e);
         Focus();
-        if (At(e.Location) is not (>= 0 and var slot)) return;
-        Select(slot);
-        _pinned = true;
-        Choose();
-    }
-
-    private void Choose()
-    {
-        if (_selected >= 0 && !NeedsChoice(_selected)) Chosen?.Invoke(Present(_selected)[0]);
+        if (At(e.Location) is >= 0 and var slot) Select(slot);
     }
 
     protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right or Keys.Up or Keys.Down || base.IsInputKey(keyData);
@@ -147,9 +154,13 @@ internal sealed class InventoryView : Control
         base.OnKeyDown(e);
         var filled = Filled();
         if (filled.Count == 0) return;
-        if (e.KeyCode is Keys.Enter or Keys.Space) Choose();
+        if (e.KeyCode is Keys.Space && _selected >= 0) Select(_selected);
+        else if (e.KeyCode is Keys.Enter && _selected >= 0 && Choices(_selected)[_shown[_selected]].Class is { } kind) Chosen?.Invoke(kind);
         else if (e.KeyCode is Keys.Left or Keys.Up or Keys.Right or Keys.Down)
-            Select(filled[(filled.IndexOf(_selected) + (e.KeyCode is Keys.Left or Keys.Up ? filled.Count - 1 : 1)) % filled.Count]);
+        {
+            var next = filled[(Math.Max(filled.IndexOf(_selected), 0) + (_selected < 0 ? 0 : e.KeyCode is Keys.Left or Keys.Up ? filled.Count - 1 : 1)) % filled.Count];
+            if (next != _selected) Select(next);
+        }
     }
 
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
@@ -172,9 +183,9 @@ internal sealed class InventoryView : Control
         using var small = Theme.Ui(9);
         for (var i = 0; i < Slots.Length; i++)
         {
-            var present = Present(i);
-            var unique = Uniques(i).FirstOrDefault();
-            var filled = Total(i) > 0;
+            var choices = Choices(i);
+            var filled = choices.Count > 0;
+            var choice = filled ? choices[_shown[i]] : null;
             var area = Rectangle.Round(AreaOf(i));
             var active = filled && (i == _hover || i == _selected);
             using var back = new SolidBrush(active ? CraftingTheme.CardHover : filled ? CraftingTheme.Card : CraftingTheme.Background);
@@ -182,11 +193,11 @@ internal sealed class InventoryView : Control
             CraftingTheme.Frame(g, area, active ? CraftingTheme.Gold : filled ? CraftingTheme.Bronze : Color.FromArgb(38, 33, 26));
 
             var labels = Rectangle.Inflate(area, -LogicalToDeviceUnits(5), -LogicalToDeviceUnits(3));
-            if (filled)
-                TextRenderer.DrawText(g, Total(i).ToString(), small, labels, active ? CraftingTheme.Cream : CraftingTheme.Bronze, TextFormatFlags.Right | TextFormatFlags.Bottom);
+            var labelColor = active ? CraftingTheme.Cream : CraftingTheme.Bronze;
+            if (choice is not null) TextRenderer.DrawText(g, $"{choice.Count}×", small, labels, labelColor, TextFormatFlags.Right | TextFormatFlags.Bottom);
+            if (choices.Count > 1) TextRenderer.DrawText(g, $"{_shown[i] + 1}/{choices.Count}", small, labels, labelColor, TextFormatFlags.Left | TextFormatFlags.Bottom);
 
-            // Ein Unikat, das öfter getragen wird als alles Craftbare, zeigt der Platz selbst.
-            if (unique is not null && unique.Count >= present.Sum(c => Amount(i, c)) && UniqueArt.Load(unique.Item.Art) is { IsCompletedSuccessfully: true, Result: { } art })
+            if (choice?.Unique is { } unique && UniqueArt.Load(unique.Item.Art) is { IsCompletedSuccessfully: true, Result: { } art })
             {
                 var name = area.Width >= LogicalToDeviceUnits(80)
                     ? TextRenderer.MeasureText(g, unique.Name, small, new Size(labels.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter).Height : 0;
@@ -203,7 +214,7 @@ internal sealed class InventoryView : Control
             var color = active ? CraftingTheme.Cream : filled ? CraftingTheme.Gold : Color.FromArgb(46, 41, 34);
             using var tint = new ImageAttributes();
             tint.SetColorMatrix(new ColorMatrix { Matrix00 = color.R / 255f, Matrix11 = color.G / 255f, Matrix22 = color.B / 255f });
-            var icon = Icon(present.Count > 0 ? present[0] : Slots[i].Classes[0]);
+            var icon = Icon(choice?.Class ?? choice?.Unique?.Item.Class ?? Slots[i].Classes[0]);
             g.DrawImage(icon, target, 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, tint);
         }
     }
