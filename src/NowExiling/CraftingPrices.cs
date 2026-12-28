@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 
@@ -110,4 +111,11 @@ public static class CraftingPrices
 
     /// <summary>Höchstzahl für 20 % Qualität. Je nach Item gibt einer mehr als 1 %, die genauen Werte sind nicht belegt.</summary>
     private const int CatalystsForFullQuality = 20;
+
+    /// <summary>Preis in Exalted und Chaos Orbs. Chaos fehlt, wenn die Börse dafür keinen Kurs hat.</summary>
+    public static string Format(double exalted, LeaguePrices prices) =>
+        $"{Amount(exalted)} ex" + (prices.InExalted.GetValueOrDefault("Chaos Orb") is > 0 and var chaos ? $" / {Amount(exalted / chaos)} chaos" : "");
+
+    public static string Amount(double value) =>
+        value is > 0 and < 0.1 ? "<0,1" : value.ToString(value < 10 ? "0.#" : "N0", CultureInfo.GetCultureInfo("de-DE"));
 }

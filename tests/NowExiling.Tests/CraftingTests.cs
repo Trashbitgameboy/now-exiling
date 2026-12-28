@@ -548,4 +548,15 @@ public class CraftingTests
         Assert.Empty(families.Where(f => f.Trade is null || f.Tiers.Exists(t => t.Trade?.Length != f.Trade.Length)).Select(f => f.Name).Distinct());
         foreach (var kind in Data.Pools.Select(p => p.Class).Distinct()) CraftingTrade.ItemUrl("Standard", kind, [], false);
     }
+
+    [Theory]
+    [InlineData(1250, "1.250 ex / 500 chaos")]
+    [InlineData(0.2, "0,2 ex / <0,1 chaos")]
+    [InlineData(0, "0 ex / 0 chaos")]
+    public void Prices_show_exalted_and_chaos(double exalted, string text) =>
+        Assert.Equal(text, CraftingPrices.Format(exalted, new("Test", new Dictionary<string, double> { ["Chaos Orb"] = 2.5 })));
+
+    [Fact]
+    public void Prices_without_a_chaos_rate_show_only_exalted() =>
+        Assert.Equal("12 ex", CraftingPrices.Format(12, new("Test", new Dictionary<string, double>())));
 }
