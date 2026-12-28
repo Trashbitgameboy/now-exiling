@@ -4,8 +4,10 @@ using System.Drawing.Imaging;
 namespace NowExiling;
 
 /// <summary>Ausrüstung in der Anordnung des Inventars. Jeder Platz zeigt die häufigste Item-Art der Builds.</summary>
-internal sealed class InventoryView : Control
+internal sealed class InventoryView : Control, ISpared
 {
+    public IEnumerable<Rectangle> Spared => Enumerable.Range(0, Slots.Length).Select(i => Rectangle.Ceiling(AreaOf(i)));
+
     /// <param name="Area">Lage in Feldern des Inventars.</param>
     /// <param name="Classes">Item-Arten, die dort getragen werden, zuerst die, deren Symbol der leere Platz zeigt.</param>
     private sealed record Slot(string Name, RectangleF Area, string[] Classes, bool OffHand = false);

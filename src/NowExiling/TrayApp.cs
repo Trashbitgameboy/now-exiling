@@ -33,6 +33,13 @@ public class TrayApp : ApplicationContext
         _icon.ContextMenuStrip.Opening += (_, e) => { BuildMenu(); e.Cancel = false; };
         BuildMenu();
 
+        Corruption.Set(_settings.Corrupted);
+        Corruption.Changed += () =>
+        {
+            _settings.Corrupted = Corruption.Active;
+            _settings.Save();
+        };
+
         Autostart.Refresh();
         Updater.DeleteOldVersion(Environment.ProcessPath!);
         _clipboard.Changed += OnClipboardChanged;
@@ -184,6 +191,7 @@ public class TrayApp : ApplicationContext
         AddGame(items, "Path of Exile", _settings.Poe1);
         items.Add(new ToolStripSeparator());
         items.Add("Crafting-Reihenfolge (PoE 2)…", null, (_, _) => OpenCrafting());
+        items.Add(new ToolStripMenuItem("Corruption", null, (_, _) => Corruption.Set(!Corruption.Active)) { Checked = Corruption.Active });
         items.Add("Einstellungen…", null, (_, _) => OpenSettings());
         items.Add("Beenden", null, (_, _) => Exit());
     }

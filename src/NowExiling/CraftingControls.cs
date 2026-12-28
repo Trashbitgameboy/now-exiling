@@ -85,10 +85,31 @@ internal static class CraftingTheme
         control.HandleCreated += (_, _) => SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
 }
 
-/// <summary>Kopfzeile mit Titel und Verzierung.</summary>
-internal sealed class CraftingHeader : Control
+/// <summary>Kopfzeile mit Titel, Verzierung und dem Knopf für die Corruption.</summary>
+internal sealed class CraftingHeader : Control, ISpared
 {
-    public CraftingHeader() => DoubleBuffered = ResizeRedraw = true;
+    private readonly CorruptionButton _corruption = new();
+
+    public CraftingHeader()
+    {
+        DoubleBuffered = ResizeRedraw = true;
+        Controls.Add(_corruption);
+    }
+
+    public IEnumerable<Rectangle> Spared
+    {
+        get
+        {
+            var width = Math.Min((int)(Width * 0.6f), LogicalToDeviceUnits(460));
+            return [new((Width - width) / 2, 0, width, Height)];
+        }
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        _corruption.Location = new Point(Width - _corruption.Width - LogicalToDeviceUnits(22), (Height - _corruption.Height) / 2);
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -608,8 +629,10 @@ internal sealed class CardList : Panel
 }
 
 /// <summary>Leiste mit den Abschnitten des Fensters. Noch nicht erreichbare sind grau.</summary>
-internal sealed class StageBar : Control
+internal sealed class StageBar : Control, ISpared
 {
+    public IEnumerable<Rectangle> Spared => [Rectangle.Inflate(ClientRectangle, -LogicalToDeviceUnits(12), 0)];
+
     private readonly string[] _stages;
     private int _current;
 
