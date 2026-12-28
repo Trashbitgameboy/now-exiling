@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/banner.jpg" alt="Now Exiling: Dein Charakter im Discord-Status und dein Crafting-Plan für Path of Exile 2"></p>
+<p align="center"><img src="docs/images/banner.jpg" alt="Now-Exiling"></p>
 
 <p align="center">
   <a href="https://github.com/Trashbitgameboy/now-exiling/releases/latest"><b>Neueste Version herunterladen</b></a> (Windows)
