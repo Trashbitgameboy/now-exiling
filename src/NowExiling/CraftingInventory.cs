@@ -20,6 +20,8 @@ internal sealed class InventoryView : Control
         new("Zweite Hand", new(7, 0.3f, 2, 4), ["Tower Shields", "Targes", "Crest Shields", "Bucklers", "Foci", "Quivers"]),
         new("Amulett", new(5.75f, 2.1f, 1, 1), ["Amulets"]),
         new("Rüstung", new(3.5f, 2.2f, 2, 3), ["Body Armours"]),
+        // Eine Klasse kann drei Ringe tragen.
+        new("Ring", new(2.25f, 2.1f, 1, 1), ["Rings"]),
         new("Ring", new(2.25f, 3.3f, 1, 1), ["Rings"]),
         new("Ring", new(5.75f, 3.3f, 1, 1), ["Rings"]),
         new("Handschuhe", new(1.25f, 4.6f, 2, 2), ["Gloves"]),
