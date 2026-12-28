@@ -65,9 +65,58 @@ public class CraftingTests
         Assert.Equal(
         [
             "Perfect Orb of Transmutation", "Perfect Orb of Augmentation", "Greater Essence of Insulation",
-            "Perfect Exalted Orb mit Omen of Dextral Exaltation", "Perfect Exalted Orb mit Omen of Sinistral Exaltation",
-            "Ancient Rib mit Omen of Sinistral Necromancy",
+            "Perfect Exalted Orb", "Fracturing Orb", "Perfect Exalted Orb", "Ancient Rib",
         ], steps.Select(s => s.Currency));
+        Assert.Equal(["Omen of Dextral Exaltation", "Omen of Sinistral Exaltation", "Omen of Sinistral Necromancy"], steps.SelectMany(s => s.Omens));
+        Assert.True(steps.Single(s => s.Currency == "Fracturing Orb").Optional);
+    }
+
+    [Fact]
+    public void Perfect_essence_replaces_a_sacrificed_stat_on_its_side()
+    {
+        var item = Parsed("Vaal Cuirass", 82);
+        CraftTarget[] targets = [Target(item, "#% increased maximum Life"), Target(item, "+# to Spirit"), Target(item, "+#% to Fire Resistance", 2),
+            Target(item, "+#% to Cold Resistance", 2)];
+        Assert.Null(CraftingPlanner.Check(item, targets));
+        var steps = CraftingPlanner.Plan(item, targets);
+        Assert.Equal(
+        [
+            "Greater Orb of Transmutation", "Orb of Augmentation", "Perfect Regal Orb", "Perfect Essence of the Body", "Ancient Rib",
+        ], steps.Select(s => s.Currency));
+        Assert.Equal("Suffix +(31-35)% to Fire Resistance oder besser", steps[0].Goal);
+        Assert.Equal(["Omen of Sinistral Crystallisation"], steps[3].Omens);
+    }
+
+    [Fact]
+    public void Only_one_perfect_essence_fits()
+    {
+        var item = Parsed("Vaal Cuirass", 82);
+        Assert.Contains("Perfekten Essenz", CraftingPlanner.Check(item,
+            [Target(item, "#% increased maximum Life"), Target(item, "Hits against you have #% reduced Critical Damage Bonus")]));
+    }
+
+    [Fact]
+    public void Jewels_have_two_stats_per_side_and_their_own_bone()
+    {
+        var jewel = Parsed("Ruby", 82);
+        Assert.Equal(2, jewel.Pool.MaxPerSide);
+        CraftTarget Prefix(int i) => new(jewel.Pool.Prefixes[i], true, 0);
+        Assert.NotNull(CraftingPlanner.Check(jewel, [Prefix(0), Prefix(1), Prefix(2)]));
+        var steps = CraftingPlanner.Plan(jewel, [Prefix(0), Prefix(3), new(jewel.Pool.Suffixes[0], false, 0), new(jewel.Pool.Suffixes[1], false, 0)]);
+        Assert.Equal(["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Preserved Cranium"],
+            steps.SkipLast(1).Select(s => s.Currency));
+        Assert.StartsWith("Refined ", steps[^1].Currency);
+    }
+
+    [Fact]
+    public void Legacy_omens_only_on_request()
+    {
+        var item = Parsed("Vaal Cuirass", 82);
+        CraftTarget[] targets = [Target(item, "+# to Spirit"), Target(item, "+#% to Fire Resistance"), Target(item, "+#% to Cold Resistance")];
+        bool Legacy(CraftStep s) => s.Omens.Any(o => o.Contains("Coronation") || o.Contains("Alchemy"));
+        Assert.DoesNotContain(CraftingPlanner.Plan(item, targets), Legacy);
+        Assert.Equal(["Omen of Dextral Coronation", "Omen of Dextral Alchemy"],
+            CraftingPlanner.Plan(item, targets, true).Where(Legacy).SelectMany(s => s.Omens));
     }
 
     [Fact]
@@ -90,8 +139,8 @@ public class CraftingTests
             Target(ring, "+#% to Fire Resistance"), Target(ring, "+#% to Chaos Resistance"),
         ]);
         var exalt = Assert.Single(steps, s => s.Currency.Contains("Exalted Orb"));
-        Assert.Contains("Omen of Sinistral Exaltation und Omen of Catalysing Exaltation", exalt.Currency);
-        Assert.Contains("Reaver Catalyst", exalt.Action);
+        Assert.Equal(["Omen of Sinistral Exaltation", "Omen of Catalysing Exaltation"], exalt.Omens);
+        Assert.Contains("Reaver Catalyst", exalt.Note);
         Assert.Equal("Xoph's Catalyst", steps[^1].Currency);
     }
 
@@ -100,7 +149,7 @@ public class CraftingTests
     {
         var item = Parsed("Vaal Cuirass", 82);
         var steps = CraftingPlanner.Plan(item, [.. item.Pool.Suffixes.Take(3).Select(f => new CraftTarget(f, false, 0))]);
-        Assert.DoesNotContain(steps, s => (s.Currency + s.Action).Contains("Cataly"));
+        Assert.DoesNotContain(steps, s => (s.Currency + s.Note + string.Concat(s.Omens)).Contains("Cataly"));
     }
 
     [Fact]
@@ -117,9 +166,9 @@ public class CraftingTests
     {
         var wand = Parsed("Attuned Wand", 82);
         CraftTarget Skill(string kind) => Target(wand, $"+# to Level of all {kind}Spell Skills");
-        Assert.NotNull(CraftingPlanner.Check([Skill(""), Skill("Fire ")]));
-        Assert.NotNull(CraftingPlanner.Check([Skill("Fire "), Target(wand, "#% increased Freeze Buildup")]));
-        Assert.Null(CraftingPlanner.Check([Skill("Cold "), Target(wand, "#% increased Freeze Buildup")]));
+        Assert.NotNull(CraftingPlanner.Check(wand, [Skill(""), Skill("Fire ")]));
+        Assert.NotNull(CraftingPlanner.Check(wand, [Skill("Fire "), Target(wand, "#% increased Freeze Buildup")]));
+        Assert.Null(CraftingPlanner.Check(wand, [Skill("Cold "), Target(wand, "#% increased Freeze Buildup")]));
     }
 
     /// <summary>Jede Basis und jeder Stat muss einen Plan ergeben, der den Stat auch nennt.</summary>
@@ -135,7 +184,7 @@ public class CraftingTests
                     var target = new CraftTarget(family, isPrefix, tier);
                     var plan = CraftingPlanner.Plan(item, [target]);
                     var best = family.Essence is not null && family.EssenceTier <= tier ? family.Tiers[family.EssenceTier].Text : target.Text;
-                    Assert.Contains(plan, s => s.Action.Contains(best));
+                    Assert.Contains(plan, s => s.Goal.Contains(best));
                 }
         }
     }

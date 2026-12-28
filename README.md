@@ -94,13 +94,15 @@ Fenster-Vollbild laufen. Abschalten lässt sich das Kürzel im Tray-Menü.
 ### Crafting-Reihenfolge (Path of Exile 2)
 
 Im Tray-Menü *Crafting-Reihenfolge* öffnen, im Spiel ein weißes Basis-Item mit `Strg+C` kopieren und im Fenster
-`Strg+V` drücken. Dann bis zu 3 Präfixe und 3 Suffixe mit Mindeststufe wählen. Angeboten wird nur, was Basis und
-Item-Level zulassen. Das Fenster zeigt die Schritte mit Orbs, Essenz, Omen, Katalysatoren und Knochen und was bei
-einem Fehlversuch hilft.
+`Strg+V` drücken. Dann links Präfixe und Suffixe mit Mindeststufe wählen (je bis zu 3, auf Juwelen 2). Angeboten wird nur,
+was Basis und Item-Level zulassen. Rechts stehen die Schritte mit Orbs, Greater oder Perfekter Essenz, Fracturing Orb,
+Omen, Katalysatoren und Knochen. Ein Klick auf einen Schritt zeigt, was bei einem Fehlversuch hilft.
+
+*Omen für Regal Orb und Alchemy* ist abgeschaltet, weil diese Omen wohl nicht mehr zu bekommen sind.
 
 Die Reihenfolge folgt aus den Spielregeln. Chancen und Preise kennt sie nicht, denn die echten Gewichtungen stehen nicht
-in den Spieldateien. Es geht nur mit englischer Spielsprache. Nicht dabei sind Juwelen, Flaschen, Charms, Perfekte Essenzen,
-Fracturing Orb und Stats, die es nur auf Knochen gibt.
+in den Spieldateien. Es geht nur mit englischer Spielsprache. Nicht dabei sind Flaschen, Charms, korrumpierte Essenzen und
+Stats, die es nur auf Knochen gibt.
 
 Die Stats stammen aus [RePoE](https://repoe-fork.github.io/poe2/) (Version 1.0.1), die Zuordnung der Essenzen von
 [poe2db](https://poe2db.tw/us/Essence). Nach einem Patch `python3 tools/update-poe2-mods.py` ausführen und neu bauen.
@@ -124,5 +126,7 @@ dotnet publish src/NowExiling -c Release -r win-x64 --self-contained -p:PublishS
 ```
 
 Ein Release entsteht, wenn ein Tag wie `v0.3.0` gepusht wird; die Versionsnummer kommt aus dem Tag.
+
+Die Schrift Cinzel steht unter der SIL Open Font License (`assets/Cinzel-LICENSE.txt`).
 
 Dieses Projekt steht in keiner Verbindung zu Grinding Gear Games oder Discord.

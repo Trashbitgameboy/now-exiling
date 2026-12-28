@@ -20,11 +20,11 @@ TWO_HAND = ["Two Hand Maces", "Two Hand Swords", "Two Hand Axes", "Quarterstaves
 RANGED = ["Bows", "Crossbows", "Traps"]
 MARTIAL = ONE_HAND + TWO_HAND
 MELEE = [c for c in MARTIAL if c not in RANGED]
-CLASSES = ARMOUR + ["Quivers", "Belts"] + JEWELLERY + MARTIAL + ["Wands", "Staves", "Sceptres"]
+CLASSES = ARMOUR + ["Quivers", "Belts"] + JEWELLERY + MARTIAL + ["Wands", "Staves", "Sceptres", "Jewels"]
 RESISTANCE = ARMOUR + ["Belts"] + JEWELLERY
 
 # Garantierter Stat je Essenz. Die Zuordnung fehlt in den Spieldaten und stammt von https://poe2db.tw/us/Essence.
-# Essence of the Infinite fehlt, weil sie eines von drei Attributen gibt.
+# Essence of the Infinite fehlt in beiden Listen, weil sie eines von drei Attributen gibt.
 ESSENCES = [
     ("Greater Essence of the Body", ["Belts", "Body Armours", "Helmets", *SHIELDS], r"\+\(120-139\) to maximum Life"),
     ("Greater Essence of the Body", ["Amulets", "Boots", "Gloves"], r"\+\(100-119\) to maximum Life"),
@@ -58,7 +58,36 @@ ESSENCES = [
     ("Greater Essence of Command", ["Sceptres"], r"Allies in your Presence deal \(75-89\)% increased Damage"),
 ]
 
-# Schlagworte, deren Stats der Katalysator auf Ringen und Amuletten verstärkt, aus den Beschreibungen in base_items.
+# Stats der Perfekten Essenzen. Es gibt sie nur so, daher stehen sie als eigene Stats im Pool.
+PERFECT = [
+    ("Perfect Essence of the Body", ["Body Armours"], "EssenceIncreasedLifePercent1"),
+    ("Perfect Essence of the Mind", ["Rings"], "EssenceIncreasedManaPercent1"),
+    ("Perfect Essence of Enhancement", ["Amulets"], "EssenceGlobalDefences1"),
+    ("Perfect Essence of Abrasion", ONE_HAND, "EssenceDamageasExtraPhysical1"),
+    ("Perfect Essence of Abrasion", TWO_HAND, "EssenceDamageasExtraPhysical2H"),
+    ("Perfect Essence of Flames", ONE_HAND, "EssenceDamageasExtraFire1"),
+    ("Perfect Essence of Flames", TWO_HAND, "EssenceDamageasExtraFire2H"),
+    ("Perfect Essence of Ice", ONE_HAND, "EssenceDamageasExtraCold1"),
+    ("Perfect Essence of Ice", TWO_HAND, "EssenceDamageasExtraCold2H"),
+    ("Perfect Essence of Electricity", ONE_HAND, "EssenceDamageasExtraLightning1"),
+    ("Perfect Essence of Electricity", TWO_HAND, "EssenceDamageasExtraLightning2H"),
+    ("Perfect Essence of Ruin", ["Body Armours"], "EssencePhysicalDamageTakenAsChaos1"),
+    ("Perfect Essence of Battle", ONE_HAND, "EssenceAttackSkillLevel1H1"),
+    ("Perfect Essence of Battle", TWO_HAND, "EssenceAttackSkillLevel2H1"),
+    ("Perfect Essence of Sorcery", ["Wands"], "EssenceSpellSkillLevel1HPrefix1"),
+    ("Perfect Essence of Sorcery", ["Staves"], "EssenceSpellSkillLevel2HPrefix1"),
+    ("Perfect Essence of Haste", MARTIAL, "EssenceOnslaughtonKill1"),
+    ("Perfect Essence of Seeking", ["Body Armours"], "EssenceReducedCriticalDamageAgainstYou1"),
+    ("Perfect Essence of Insulation", ["Belts"], "EssenceFireRecoupLife1"),
+    ("Perfect Essence of Thawing", ["Helmets"], "EssenceColdRecoupLife1"),
+    ("Perfect Essence of Grounding", ["Gloves"], "EssenceLightningRecoupLife1"),
+    ("Perfect Essence of Alacrity", ["Foci", "Wands"], "EssenceManaCostReduction"),
+    ("Perfect Essence of Alacrity", ["Staves"], "EssenceManaCostReduction2H"),
+    ("Perfect Essence of Opulence", ["Gloves"], "EssenceGoldDropped1"),
+    ("Perfect Essence of Command", ["Sceptres"], "EssenceAuraEffect1"),
+]
+
+# Schlagworte, deren Stats der Katalysator auf Ringen und Amuletten (als „Refined …“ auf Juwelen) verstärkt, aus den Beschreibungen in base_items.
 CATALYSTS = {
     "Flesh Catalyst": ["life"], "Neural Catalyst": ["mana"], "Carapace Catalyst": ["armour", "evasion", "energy_shield"],
     "Uul-Netol's Catalyst": ["physical"], "Xoph's Catalyst": ["fire"], "Tul's Catalyst": ["cold"],
@@ -93,6 +122,8 @@ def family(item_class, tiers, mods, used):
     catalysts = [c for c, tags in CATALYSTS.items() if set(tags) & set(first["implicit_tags"])]
     if item_class in JEWELLERY and catalysts:
         result["Catalysts"] = catalysts
+    if item_class == "Jewels" and catalysts:
+        result["Catalysts"] = [f"Refined {c}" for c in catalysts]
     for index, (essence, classes, pattern) in enumerate(ESSENCES):
         if item_class not in classes:
             continue
@@ -101,6 +132,12 @@ def family(item_class, tiers, mods, used):
                 result["Essence"], result["EssenceTier"] = essence, tier
                 used.add((index, item_class))
     return result
+
+
+def perfect(item_class, side, mods):
+    for essence, classes, key in PERFECT:
+        if item_class in classes and mods[key]["generation_type"] == side:
+            yield {**family(item_class, [key], mods, set()), "Essence": essence, "Perfect": True}
 
 
 def main():
@@ -112,6 +149,7 @@ def main():
                 "Class": item_class,
                 **{side.capitalize() + "es": [family(item_class, tiers, mods, used)
                                               for tiers in group["mods"].get(side, {}).values()]
+                   + list(perfect(item_class, side, mods))
                    for side in ("prefix", "suffix")},
             }
             wanted = {bases[b]["name"] for b in group["bases"]
