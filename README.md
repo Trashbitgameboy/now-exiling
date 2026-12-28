@@ -91,6 +91,47 @@ Das Bild bleibt auf dem Rechner und wird nicht gespeichert, nur die angeklickten
 je Tastendruck zu lesen. Deshalb verfolgt das Overlay die Karte nicht laufend. Das Spiel muss im Fenstermodus oder
 Fenster-Vollbild laufen. Abschalten lässt sich das Kürzel im Tray-Menü.
 
+### Crafting-Reihenfolge (Path of Exile 2)
+
+Im Tray-Menü *Crafting-Reihenfolge* öffnen. Das Fenster hat drei Schritte:
+
+1. **Builds sammeln:** Path-of-Building-Codes kopieren, zum Beispiel bei Charakteren auf poe.ninja. Solange dieser Schritt offen ist,
+   nimmt das Fenster kopierte Codes selbst auf (abschaltbar), sonst mit `Strg+V`. Oben lassen sich Ordner anlegen, etwa einer
+   je Build-Idee. Jeder hat eigene Codes und Pläne, und beim Wechsel geht es dort weiter, wo er zuletzt stand.
+2. **Item wählen:** Plätze wie im Inventar, je Platz mit der Item-Art, die die Builds dort tragen (auch zwei Großschwerter), daneben die häufigsten Präfixe und Suffixe aller Builds für den gewählten Platz.
+3. **Crafting:** Die häufigsten Stats sind als Ziel eingetragen (je bis zu 3, auf Juwelen 2) und lassen sich ändern. Rechts stehen die
+   Schritte mit Orbs, Greater oder Perfekter Essenz, Fracturing Orb, Omen, Katalysatoren und Knochen. Ein Klick auf einen Schritt zeigt,
+   was bei einem Fehlversuch hilft.
+
+Ohne Builds geht es auch: Item im Spiel mit `Strg+C` kopieren und im Fenster `Strg+V` drücken. Eine Suchliste von poe.ninja kann
+das Programm nicht selbst laden, weil die Seite das anderen Programmen [nicht erlaubt](https://poe.ninja/docs/api). Stats, die
+es nur auf Knochen gibt, zählen nicht mit. Unikate, die mindestens jeder fünfte Build trägt, erscheinen bei der Item-Wahl mit Namen
+und Bild, aber ohne Plan. Die Bilder gehören Grinding Gear Games. Das Programm lädt sie bei Bedarf von [RePoE](https://repoe-fork.github.io/poe2/)
+und behält sie in `%APPDATA%\now-exiling\uniques`.
+
+Solange das Fenster offen ist, liest es jedes in Path of Exile 2 mit `Strg+C` kopierte Item: Es zeigt, welche Stats passen,
+welche nur einen Platz belegen und welche weg müssen, und rechnet ab diesem Stand weiter. `Strg+Alt+C` ist genauer, weil dann
+die Stufen dabeistehen. Der Text wird nur auf dem eigenen Rechner ausgewertet. Items mit anderer Basis ändern einen begonnenen Plan nicht.
+
+Der Plan rechnet mit geblockten Stats: Ist eine Seite voll, spart er das Omen für die andere, und Fehltreffer auf freien
+Plätzen gelten als Platzhalter. Pläne lassen sich mit Namen speichern (`%APPDATA%\now-exiling\crafting-plans.json`).
+
+Die Einkaufsliste gilt für einen Durchlauf ohne Fehlversuch. Die Preise sind Durchschnittswerte der Währungsbörse aus den
+[offenen Daten](https://www.pathofexile.com/developer/docs) von Grinding Gear Games. Dafür lädt das Programm höchstens einmal
+je Stunde zwei Dateien von `web.poecdn.com`, sobald ein Plan zu sehen ist.
+
+*Omen für Regal Orb und Alchemy* ist abgeschaltet, weil diese Omen wohl nicht mehr zu bekommen sind.
+
+Die Reihenfolge folgt aus den Spielregeln. Chancen kennt sie nicht, denn die echten Gewichtungen stehen nicht
+in den Spieldateien. Es geht nur mit englischer Spielsprache. Nicht dabei sind Flaschen, Charms, korrumpierte Essenzen und
+Stats, die es nur auf Knochen gibt.
+
+Die Symbole stammen von [game-icons.net](https://game-icons.net) (CC BY 3.0, Icons made by Lorc, Delapouite, Willdabeast,
+Carl Olsen, Sbed und Lucas, einzeln in `assets/item-icons/LICENSE.txt`).
+
+Die Stats stammen aus [RePoE](https://repoe-fork.github.io/poe2/) (Version 1.0.1), die Zuordnung der Essenzen von
+[poe2db](https://poe2db.tw/us/Essence). Nach einem Patch `python3 tools/update-poe2-mods.py` ausführen und neu bauen.
+
 Grenzen:
 
 - Level-ups und Tode werden nur mit englischer Spielsprache erkannt.
@@ -110,5 +151,7 @@ dotnet publish src/NowExiling -c Release -r win-x64 --self-contained -p:PublishS
 ```
 
 Ein Release entsteht, wenn ein Tag wie `v0.3.0` gepusht wird; die Versionsnummer kommt aus dem Tag.
+
+Die Schrift Cinzel steht unter der SIL Open Font License (`assets/Cinzel-LICENSE.txt`).
 
 Dieses Projekt steht in keiner Verbindung zu Grinding Gear Games oder Discord.

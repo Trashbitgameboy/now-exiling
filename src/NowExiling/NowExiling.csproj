@@ -14,5 +14,8 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\app.ico" LogicalName="app.ico" />
+    <EmbeddedResource Include="..\..\assets\poe2-mods.json" LogicalName="poe2-mods.json" />
+    <EmbeddedResource Include="..\..\assets\Cinzel-SemiBold.ttf" LogicalName="Cinzel.ttf" />
+    <EmbeddedResource Include="..\..\assets\item-icons\*.png" LogicalName="item-icons/%(Filename)" />
   </ItemGroup>
 </Project>
