@@ -97,6 +97,13 @@ CATALYSTS = {
 }
 
 
+# Was die Crafting-Schritte verbrauchen, für die Preise. Die Handelsdaten nennen nur die internen Namen.
+CURRENCY = re.compile(
+    r"((Greater |Perfect )?(Orb of (Transmutation|Augmentation)|(Regal|Exalted|Chaos) Orb)|Orb of (Annulment|Alchemy)|Divine Orb|Fracturing Orb"
+    r"|(Greater |Perfect )Essence of .+|(Preserved|Ancient) (Rib|Jawbone|Collarbone|Cranium)|.+ Catalyst"
+    r"|Omen of (Light|Whittling|(Greater|Catalysing) Exaltation|(Sinistral|Dextral) \w+))")
+
+
 def load(name):
     if len(sys.argv) > 1:
         return json.loads((Path(sys.argv[1]) / f"{name}.json").read_text("utf-8"))
@@ -166,8 +173,11 @@ def main():
     ambiguous = sorted(n for n, found in names.items() if len(found) > 1)
     missing = [(e[0], c) for i, e in enumerate(ESSENCES) for c in e[1] if (i, c) not in used]
     print(f"{len(names)} Basen, {len(pools)} Pools, mehrdeutig: {ambiguous}, Essenzen ohne Treffer: {missing}")
+    currency = {b["name"]: key for key, b in sorted(bases.items())
+                if key.startswith("Metadata/Items/Currency/") and CURRENCY.fullmatch(b["name"])}
     TARGET.write_text(json.dumps(
-        {"Pools": pools, "Bases": {n: sorted(names[n])[0] for n in sorted(names) if n not in ambiguous}},
+        {"Pools": pools, "Bases": {n: sorted(names[n])[0] for n in sorted(names) if n not in ambiguous},
+         "Currency": currency},
         ensure_ascii=False, separators=(",", ":")), "utf-8")
 
 

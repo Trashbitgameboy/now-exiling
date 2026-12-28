@@ -26,14 +26,22 @@ public record ModPool(string Class, List<ModFamily> Prefixes, List<ModFamily> Su
     public int MaxPerSide => IsJewel ? 2 : 3;
 }
 
-/// <summary>Kopiertes Basis-Item mit den Stats, die sein Item-Level erlaubt.</summary>
-public record CraftItem(string Base, int Level, ModPool Pool);
+/// <summary>Kopiertes Item. Pool enthält nur die Stats, die sein Item-Level erlaubt, Mods die schon vorhandenen.</summary>
+public record CraftItem(string Base, int Level, ModPool Pool)
+{
+    public CraftRarity Rarity { get; init; }
+    public IReadOnlyList<ItemMod> Mods { get; init; } = [];
+    public int Quality { get; init; }
+}
 
 /// <summary>Mögliche Stats je Basis in Path of Exile 2, erzeugt von tools/update-poe2-mods.py.</summary>
 public class CraftingData
 {
     public required List<ModPool> Pools { get; init; }
     public required Dictionary<string, int> Bases { get; init; }
+
+    /// <summary>Interne Namen der Währungen, wie sie in den Handelsdaten stehen.</summary>
+    public required Dictionary<string, string> Currency { get; init; }
 
     public static CraftingData Load()
     {
@@ -52,24 +60,40 @@ public class CraftingData
         var rarity = lines.FindIndex(l => l.StartsWith("Rarity:"));
         if (rarity < 0 || rarity + 1 >= lines.Count || !int.TryParse(Value("Item Level:"), out var level))
             return (null, "Kein Item in der Zwischenablage. Im Spiel auf das Item zeigen und Strg+C drücken.");
-        if (lines[rarity] != "Rarity: Normal")
-            return (null, "Bisher gehen nur weiße Basis-Items (Rarity: Normal).");
+        if (!Enum.TryParse<CraftRarity>(lines[rarity]["Rarity:".Length..], out var kind))
+            return (null, "Es gehen nur weiße, magische und seltene Items.");
         if (lines.Contains("Corrupted"))
             return (null, "Das Item ist korrumpiert und lässt sich nicht mehr verändern.");
+        if (lines.Contains("Unidentified"))
+            return (null, "Das Item ist noch nicht identifiziert.");
 
-        var name = lines[rarity + 1];
-        // Items mit Qualität heißen „Superior …“.
-        if (!Bases.TryGetValue(name, out var index) && name.StartsWith("Superior "))
-        {
-            name = name["Superior ".Length..];
-            if (!Bases.TryGetValue(name, out index)) index = -1;
-        }
-        else if (!Bases.ContainsKey(name)) index = -1;
-        if (index < 0)
+        // Seltene Items haben einen eigenen Namen, die Basis steht darunter.
+        var name = lines[rarity + (kind == CraftRarity.Rare && rarity + 2 < lines.Count && !lines[rarity + 2].StartsWith("---") ? 2 : 1)];
+        if (FindBase(name, kind) is not { } found)
             return (null, $"„{name}“ ist nicht dabei. Es gehen Waffen, Rüstungen, Schmuck und Juwelen aus Path of Exile 2.");
 
-        var pool = Pools[index];
-        return (new(name, level, pool with { Prefixes = Reachable(pool.Prefixes, level), Suffixes = Reachable(pool.Suffixes, level) }), "");
+        var pool = Pools[Bases[found]];
+        List<ItemMod>? mods = [];
+        if (kind != CraftRarity.Normal)
+        {
+            (mods, var error) = CraftingItemReader.Read(lines, pool);
+            if (mods is null) return (null, error);
+        }
+        var quality = lines.Select(l => Regex.Match(l, @"^Quality.*?\+(\d+)%")).FirstOrDefault(m => m.Success);
+        return (new(found, level, pool with { Prefixes = Reachable(pool.Prefixes, level), Suffixes = Reachable(pool.Suffixes, level) })
+        {
+            Rarity = kind, Mods = mods, Quality = quality is null ? 0 : int.Parse(quality.Groups[1].Value),
+        }, "");
+    }
+
+    private string? FindBase(string name, CraftRarity rarity)
+    {
+        if (Bases.ContainsKey(name)) return name;
+        // Items mit Qualität heißen „Superior …“.
+        if (name.StartsWith("Superior ") && Bases.ContainsKey(name["Superior ".Length..])) return name["Superior ".Length..];
+        // Magische Items tragen ihre Stats im Namen, etwa „Hale Vaal Cuirass of the Brute“.
+        return rarity != CraftRarity.Magic ? null
+            : Bases.Keys.Where(b => $" {name} ".Contains($" {b} ")).MaxBy(b => b.Length);
     }
 
     /// <summary>Nur Stufen, die das Item-Level erlaubt.</summary>

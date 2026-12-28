@@ -18,6 +18,8 @@ internal static class CraftingTheme
     public static readonly Color Text = Color.FromArgb(182, 182, 182);
     public static readonly Color Muted = Color.FromArgb(140, 140, 140);
     public static readonly Color Red = Color.FromArgb(122, 12, 20);
+    public static readonly Color BrightRed = Color.FromArgb(226, 96, 88);
+    public static readonly Color Green = Color.FromArgb(142, 190, 122);
     public static readonly Color DarkRed = Color.FromArgb(58, 5, 9);
 
     private static readonly PrivateFontCollection Fonts = LoadFonts();
@@ -280,7 +282,7 @@ internal sealed class PickField : Control
         using var pen = new Pen(!Enabled ? Color.FromArgb(34, 30, 25) : Focused || _popup.Visible ? CraftingTheme.Gold : CraftingTheme.DarkBronze);
         g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         int pad = LogicalToDeviceUnits(9), arrow = LogicalToDeviceUnits(4);
-        var text = _selected >= 0 ? _items[_selected] : Enabled ? Placeholder : "";
+        var text = _selected >= 0 ? _items[_selected] : Placeholder;
         TextRenderer.DrawText(g, text, Font, new Rectangle(pad, 0, Width - 3 * pad - 2 * arrow, Height),
             _selected >= 0 ? CraftingTheme.Cream : CraftingTheme.Muted,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
@@ -430,5 +432,65 @@ internal sealed class StepCard : Control
             if (_open) Paragraph(_step.OnMiss, small, CraftingTheme.Text, U(2));
         }
         return y + U(12);
+    }
+}
+
+/// <summary>Karte mit einer Liste, für den Stand des Items und die Einkaufsliste.</summary>
+internal sealed class ListCard : Control
+{
+    public sealed record Row(string Left, string Right, Color Color);
+
+    private const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+
+    private readonly List<Row> _rows;
+    private readonly string _footer;
+
+    public ListCard(string title, List<Row> rows, string footer)
+    {
+        (Text, _rows, _footer) = (title, rows, footer);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        AccessibleName = $"{title}: {string.Join("; ", rows.Select(r => $"{r.Left} {r.Right}"))}. {footer}";
+    }
+
+    public int MeasureHeight(int width)
+    {
+        using var g = CreateGraphics();
+        return Render(g, width, false);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(CraftingTheme.Card);
+        CraftingTheme.Prepare(e.Graphics);
+        CraftingTheme.Frame(e.Graphics, ClientRectangle, CraftingTheme.DarkBronze);
+        Render(e.Graphics, Width, true);
+    }
+
+    private int Render(Graphics g, int width, bool draw)
+    {
+        int U(int v) => LogicalToDeviceUnits(v);
+        int left = U(18), right = width - U(18), y = U(12), column = U(170);
+        using var title = CraftingTheme.Heading(12.5f);
+        using var small = Theme.Ui(9);
+        using var gold = new SolidBrush(CraftingTheme.Gold);
+        if (draw) g.DrawString(Text, title, gold, left - U(3), y);
+        y += title.Height + U(6);
+        foreach (var row in _rows)
+        {
+            var height = TextRenderer.MeasureText(g, row.Left, Font, new Size(right - left - column, int.MaxValue), Wrap).Height;
+            if (draw)
+            {
+                TextRenderer.DrawText(g, row.Left, Font, new Rectangle(left, y, right - left - column, height), row.Color, Wrap);
+                TextRenderer.DrawText(g, row.Right, Font, new Rectangle(right - column, y, column, height), row.Color, TextFormatFlags.Right | TextFormatFlags.NoPrefix);
+            }
+            y += height + U(3);
+        }
+        if (_footer.Length > 0)
+        {
+            var height = TextRenderer.MeasureText(g, _footer, small, new Size(right - left, int.MaxValue), Wrap).Height;
+            if (draw) TextRenderer.DrawText(g, _footer, small, new Rectangle(left, y + U(4), right - left, height), CraftingTheme.Muted, Wrap);
+            y += height + U(4);
+        }
+        return y + U(10);
     }
 }

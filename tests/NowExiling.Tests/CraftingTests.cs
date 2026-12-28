@@ -1,3 +1,4 @@
+using System.Text;
 using NowExiling;
 using Xunit;
 
@@ -33,7 +34,8 @@ public class CraftingTests
     [Fact]
     public void Rejects_items_that_cannot_be_planned()
     {
-        Assert.Contains("weiße", Data.Parse(Item("Vaal Cuirass", 80, "Rare")).Error);
+        Assert.Contains("weiße", Data.Parse(Item("Vaal Cuirass", 80, "Unique")).Error);
+        Assert.Contains("identifiziert", Data.Parse(Item("Vaal Cuirass", 80, "Rare", "--------\r\nUnidentified")).Error);
         Assert.Contains("korrumpiert", Data.Parse(Item("Vaal Cuirass", 80, extra: "--------\r\nCorrupted")).Error);
         Assert.Contains("nicht dabei", Data.Parse(Item("Superior Unsinn", 80)).Error);
         Assert.Contains("nicht dabei", Data.Parse(Item("Unsinn", 80)).Error);
@@ -67,8 +69,10 @@ public class CraftingTests
             "Perfect Orb of Transmutation", "Perfect Orb of Augmentation", "Greater Essence of Insulation",
             "Perfect Exalted Orb", "Fracturing Orb", "Perfect Exalted Orb", "Ancient Rib",
         ], steps.Select(s => s.Currency));
-        Assert.Equal(["Omen of Dextral Exaltation", "Omen of Sinistral Exaltation", "Omen of Sinistral Necromancy"], steps.SelectMany(s => s.Omens));
+        Assert.Equal(["Omen of Dextral Exaltation"], steps.SelectMany(s => s.Omens));
         Assert.True(steps.Single(s => s.Currency == "Fracturing Orb").Optional);
+        // Alle Suffixe sind belegt, deshalb braucht es für die letzten Präfixe kein Omen.
+        Assert.All(steps.TakeLast(2), s => Assert.Contains("Alle Suffixe sind belegt", s.Note));
     }
 
     [Fact]
@@ -187,5 +191,192 @@ public class CraftingTests
                     Assert.Contains(plan, s => s.Goal.Contains(best));
                 }
         }
+    }
+
+    private static CraftItem Rare(string name, params string[] mods) => Read(Item($"Loath Curtain\r\n{name}", 82, "Rare", "--------\r\n" + string.Join("\r\n", mods)));
+
+    private static CraftItem Read(string text)
+    {
+        var (item, error) = Data.Parse(text);
+        Assert.True(item is not null, error);
+        return item;
+    }
+
+    [Fact]
+    public void Reads_stats_with_tiers_from_detailed_copy()
+    {
+        var item = Rare("Vaal Cuirass",
+            "{ Prefix Modifier \"Unfaltering\" (Tier: 1) — Defences }", "107(101-110)% increased Armour",
+            "{ Prefix Modifier \"Beetle's\" (Tier: 6) — Life, Defences }", "8(6–13)% increased Armour", "+9(7–10) to maximum Life",
+            "{ Fractured Suffix Modifier \"of the Volcano\" (Tier: 3) — Fire, Resistance }", "+38(36-40)% to Fire Resistance",
+            "{ Desecrated Suffix Modifier \"of Kurgal\" }", "12% increased Something Abyssal");
+        Assert.Equal((CraftRarity.Rare, 4), (item.Rarity, item.Mods.Count));
+        Assert.Equal(["DefencesPercent", "BaseLocalDefencesAndLife", "FireResistance", null], item.Mods.Select(m => m.Family?.Group));
+        Assert.Equal([true, true, false, false], item.Mods.Select(m => m.IsPrefix));
+        Assert.Equal(75, item.Mods[0].Level);
+        Assert.True(item.Mods[2].Fractured);
+        Assert.True(item.Mods[3].Desecrated);
+    }
+
+    [Fact]
+    public void Splits_summed_lines_of_plain_copy()
+    {
+        // 150 % geht nur als reiner Stat (höchstens 110 %) plus gemischter Stat (39 bis 42 %).
+        var item = Rare("Vaal Cuirass", "150% increased Armour", "+45 to maximum Life", "+38% to Fire Resistance (fractured)", "--------", "Fractured Item");
+        Assert.Equal(["BaseLocalDefencesAndLife", "DefencesPercent", "FireResistance"], item.Mods.Select(m => m.Family!.Group).Order());
+        Assert.True(item.Mods.Single(m => m.Fractured).Family!.Group == "FireResistance");
+    }
+
+    [Fact]
+    public void Plain_copy_skips_runes_and_implicits_and_reports_unknown_lines()
+    {
+        var item = Read(Item("Hale Sapphire Ring of the Brute", 82, "Magic",
+            "--------\r\n+25% to Cold Resistance (implicit)\r\n--------\r\n+15 to maximum Life\r\n+6 to Strength"));
+        Assert.Equal(("Sapphire Ring", 2), (item.Base, item.Mods.Count));
+        Assert.Contains("Strg+Alt+C", Data.Parse(Item("X\r\nVaal Cuirass", 82, "Rare", "--------\r\n5% of Unsinn")).Error);
+    }
+
+    [Fact]
+    public void Continues_from_the_copied_item()
+    {
+        var item = Rare("Vaal Cuirass", "+60 to Spirit", "+43% to Fire Resistance", "+12 to Strength");
+        CraftTarget[] targets = [Target(item, "+# to Spirit"), Target(item, "+#% to Fire Resistance"), Target(item, "+#% to Cold Resistance")];
+        Assert.Equal([ModVerdict.Wanted, ModVerdict.Wanted, ModVerdict.Placeholder], CraftingPlanner.Judge(item, targets).OrderBy(j => j.Verdict).Select(j => j.Verdict));
+        var step = Assert.Single(CraftingPlanner.Plan(item, targets));
+        Assert.Equal("Ancient Rib", step.Currency);
+    }
+
+    [Fact]
+    public void Low_tier_of_a_wanted_stat_blocks_it()
+    {
+        var item = Rare("Vaal Cuirass", "+60 to Spirit", "+43% to Fire Resistance", "+8% to Cold Resistance");
+        CraftTarget[] targets = [Target(item, "+# to Spirit"), Target(item, "+#% to Fire Resistance"), Target(item, "+#% to Cold Resistance")];
+        Assert.Contains(CraftingPlanner.Judge(item, targets), j => j.Verdict == ModVerdict.InTheWay && j.Mod.Text.Contains("Cold"));
+        // Das niedrigste Level auf dem Item, also trifft Whittling genau diesen Stat.
+        Assert.Equal(["Omen of Whittling"], CraftingPlanner.Plan(item, targets)[0].Omens);
+    }
+
+    [Fact]
+    public void Desecrated_and_fractured_stats_in_the_way()
+    {
+        CraftTarget[] Targets(CraftItem i) => [Target(i, "+#% to Fire Resistance"), Target(i, "+#% to Cold Resistance"), Target(i, "+#% to Lightning Resistance")];
+        var bone = Rare("Vaal Cuirass", "+43% to Fire Resistance", "+44% to Cold Resistance", "+12 to Strength (desecrated)");
+        Assert.Equal(["Omen of Light"], CraftingPlanner.Plan(bone, Targets(bone))[0].Omens);
+        var locked = Rare("Vaal Cuirass", "+43% to Fire Resistance", "+44% to Cold Resistance", "+12 to Strength (fractured)");
+        Assert.Equal("Neues weißes Item", CraftingPlanner.Plan(locked, Targets(locked))[0].Currency);
+    }
+
+    [Fact]
+    public void Finished_item_needs_nothing()
+    {
+        var item = Rare("Vaal Cuirass", "+60 to Spirit", "+43% to Fire Resistance");
+        Assert.Empty(CraftingPlanner.Plan(item, [Target(item, "+# to Spirit"), Target(item, "+#% to Fire Resistance")]));
+    }
+
+    /// <summary>Von jedem zufälligen Zwischenstand aus muss der Plan enden und jeden fehlenden Stat nennen.</summary>
+    [Fact]
+    public void Every_random_state_leads_to_the_targets()
+    {
+        var random = new Random(1);
+        var names = Data.Bases.GroupBy(b => b.Value).Select(g => g.First().Key).ToList();
+        for (var run = 0; run < 20000; run++)
+        {
+            var item = Parsed(names[random.Next(names.Count)], 82);
+            var rarity = (CraftRarity)random.Next(3);
+            List<CraftTarget> Pick(int side, bool perfect)
+            {
+                var picked = new List<CraftTarget>();
+                foreach (var isPrefix in new[] { true, false })
+                    for (var n = random.Next(side + 1); n > 0; n--)
+                    {
+                        var pool = isPrefix ? item.Pool.Prefixes : item.Pool.Suffixes;
+                        var f = pool[random.Next(pool.Count)];
+                        if (!perfect && f.Perfect || picked.Exists(p => p.Family.ConflictsWith(f))) continue;
+                        picked.Add(new(f, isPrefix, random.Next(f.Tiers.Count)));
+                    }
+                return picked;
+            }
+            var targets = Pick(item.Pool.MaxPerSide, true);
+            if (targets.Count == 0 || CraftingPlanner.Check(item, targets) is not null) continue;
+            var mods = Pick(rarity switch { CraftRarity.Normal => 0, CraftRarity.Magic => 1, _ => item.Pool.MaxPerSide }, false)
+                .Select(t => new ItemMod(t.Family, t.IsPrefix, t.Level, t.Text, random.Next(8) == 0, random.Next(8) == 0)).ToList();
+            item = item with { Rarity = rarity, Mods = mods };
+
+            var plan = CraftingPlanner.Plan(item, targets);
+            if (plan.Count > 25) Assert.Fail(string.Join("\n", mods.Select(m => m.ToString())) + "\n--\n" + string.Join("\n", targets.Select(t => t.Text + t.Family.Perfect + t.IsPrefix)) + "\n--\n" + string.Join("\n", plan.Take(12).Select(s => s.Currency + ": " + s.Goal)));
+            foreach (var t in targets.Where(t => !mods.Exists(m => m.Fits(t))))
+                Assert.Contains(plan, s => (s.Goal + s.Note).Contains(t.Text) || s.Currency == t.Family.Essence);
+        }
+    }
+
+    private static byte[] Trades(string league, params (string Item, string Money, double Got, double Paid)[] trades) =>
+        Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            markets = trades.Select(t => new
+            {
+                league, market_id = $"{Data.Currency[t.Item]}|{Data.Currency[t.Money]}", market_pair = new[] { Data.Currency[t.Item], Data.Currency[t.Money] },
+                volume_traded = new Dictionary<string, double> { [Data.Currency[t.Item]] = t.Got, [Data.Currency[t.Money]] = t.Paid },
+            }),
+        }));
+
+    [Fact]
+    public void Prices_are_volume_weighted_across_currencies()
+    {
+        var file = Trades("Test", ("Divine Orb", "Exalted Orb", 10, 3000), ("Ancient Rib", "Exalted Orb", 1, 600), ("Ancient Rib", "Divine Orb", 3, 7), ("Omen of Light", "Chaos Orb", 1, 9));
+        var prices = Assert.Single(CraftingPrices.Read([file], Data.Currency));
+        Assert.Equal(300, prices.InExalted["Divine Orb"]);
+        Assert.Equal(675, prices.InExalted["Ancient Rib"]);
+        // Ohne Kurs für Chaos Orbs lässt sich nichts umrechnen.
+        Assert.False(prices.InExalted.ContainsKey("Omen of Light"));
+    }
+
+    [Fact]
+    public void Shopping_list_counts_orbs_omens_and_catalysts()
+    {
+        var ring = Parsed("Sapphire Ring", 82);
+        var steps = CraftingPlanner.Plan(ring,
+        [
+            Target(ring, "+# to maximum Life"), Target(ring, "+# to maximum Mana"), Target(ring, "+# to Accuracy Rating"),
+            Target(ring, "+#% to Fire Resistance"), Target(ring, "+#% to Chaos Resistance"),
+        ]);
+        var list = CraftingPrices.List(steps, new("Test", new Dictionary<string, double> { ["Perfect Regal Orb"] = 23 }), Data.Currency);
+        Assert.Equal(20, list.Single(l => l.Name == "Reaver Catalyst").Count);
+        Assert.Contains(list, l => l.Name == "Omen of Catalysing Exaltation" && l is { Count: 1, Price: null });
+        Assert.DoesNotContain(list, l => l.Name == "Fracturing Orb");
+    }
+
+    /// <summary>Alles, was ein Schritt verbraucht, muss in den Handelsdaten zu finden sein.</summary>
+    [Fact]
+    public void Every_used_currency_has_an_internal_name()
+    {
+        foreach (var name in Data.Bases.GroupBy(b => b.Value).Select(g => g.First().Key))
+        {
+            var item = Parsed(name, 82);
+            foreach (var tier in new[] { 0, 100 })
+                for (var skip = 0; skip < 12; skip++)
+                {
+                    List<CraftTarget> Some(List<ModFamily> families, bool isPrefix) =>
+                        [.. families.Where(f => !f.Perfect || skip % 3 == 0).DistinctBy(f => f.Group).Skip(skip).Take(item.Pool.MaxPerSide)
+                            .Select(f => new CraftTarget(f, isPrefix, Math.Min(tier, f.Tiers.Count - 1)))];
+                    foreach (var step in CraftingPlanner.Plan(item, [.. Some(item.Pool.Prefixes, true), .. Some(item.Pool.Suffixes, false)], true))
+                        Assert.All(step.Omens.Append(step.Currency).Append(step.Catalyst ?? "Chaos Orb"), n => Assert.Contains(n, Data.Currency.Keys));
+                }
+        }
+    }
+
+    [Fact]
+    public void Plans_are_saved_and_replaced_by_name()
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "neu", "plans.json");
+        var store = CraftingStore.Load(path);
+        store.Put(new("Ring", "alt", []));
+        store.Put(new("ring", "neu", [new("+# to maximum Life", true, false, "+(1-2) to maximum Life")]));
+        var plan = Assert.Single(CraftingStore.Load(path).Plans);
+        Assert.Equal(("neu", "+(1-2) to maximum Life"), (plan.ItemText, plan.Stats[0].Tier));
+        store.Remove("RING");
+        Assert.Empty(CraftingStore.Load(path).Plans);
+        File.WriteAllText(path, "{ kaputt");
+        Assert.Empty(CraftingStore.Load(path).Plans);
+        Assert.True(File.Exists(path + ".defekt"));
     }
 }

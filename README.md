@@ -98,9 +98,20 @@ Im Tray-Menü *Crafting-Reihenfolge* öffnen, im Spiel ein weißes Basis-Item mi
 was Basis und Item-Level zulassen. Rechts stehen die Schritte mit Orbs, Greater oder Perfekter Essenz, Fracturing Orb,
 Omen, Katalysatoren und Knochen. Ein Klick auf einen Schritt zeigt, was bei einem Fehlversuch hilft.
 
+Solange das Fenster offen ist, liest es jedes in Path of Exile 2 mit `Strg+C` kopierte Item: Es zeigt, welche Stats passen,
+welche nur einen Platz belegen und welche weg müssen, und rechnet ab diesem Stand weiter. `Strg+Alt+C` ist genauer, weil dann
+die Stufen dabeistehen. Der Text wird nur auf dem eigenen Rechner ausgewertet. Items mit anderer Basis ändern einen begonnenen Plan nicht.
+
+Der Plan rechnet mit geblockten Stats: Ist eine Seite voll, spart er das Omen für die andere, und Fehltreffer auf freien
+Plätzen gelten als Platzhalter. Pläne lassen sich mit Namen speichern (`%APPDATA%\now-exiling\crafting-plans.json`).
+
+Die Einkaufsliste gilt für einen Durchlauf ohne Fehlversuch. Die Preise sind Durchschnittswerte der Währungsbörse aus den
+[offenen Daten](https://www.pathofexile.com/developer/docs) von Grinding Gear Games. Dafür lädt das Programm höchstens einmal
+je Stunde zwei Dateien von `web.poecdn.com`, sobald ein Plan zu sehen ist.
+
 *Omen für Regal Orb und Alchemy* ist abgeschaltet, weil diese Omen wohl nicht mehr zu bekommen sind.
 
-Die Reihenfolge folgt aus den Spielregeln. Chancen und Preise kennt sie nicht, denn die echten Gewichtungen stehen nicht
+Die Reihenfolge folgt aus den Spielregeln. Chancen kennt sie nicht, denn die echten Gewichtungen stehen nicht
 in den Spieldateien. Es geht nur mit englischer Spielsprache. Nicht dabei sind Flaschen, Charms, korrumpierte Essenzen und
 Stats, die es nur auf Knochen gibt.
 
